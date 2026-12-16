@@ -1,0 +1,69 @@
+[
+  {
+    "experiment_id": "exp-001",
+    "issue_id": "SEO-TITLE-OPTIMIZATION",
+    "strategy": "Rewrite generic titles using relevant descriptive keywords",
+    "previous_value": "Cloud Hosting",
+    "updated_value": "Serverless Cloud Hosting for Developers",
+    "implemented_at": "2026-08-01T00:00:00Z",
+    "evaluated_at": "2026-09-01T00:00:00Z",
+    "metrics_before": {
+      "average_search_position": 28
+    },
+    "metrics_after": {
+      "average_search_position": 18
+    },
+    "outcome": "positive",
+    "evidence": "Synthetic ranking improvement from 28 to 18",
+    "data_mode": "synthetic",
+    "domain": "acmecloud.io",
+    "affected_url": "https://acmecloud.io/",
+    "source": "Synthetic historical experiment",
+    "measurement_verified": false,
+    "causality_verified": false
+  },
+  {
+    "experiment_id": "exp-002",
+    "issue_id": "SEO-KEYWORD-OVERUSE",
+    "strategy": "Repeated insertion of target keywords throughout page content",
+    "implemented_at": "2026-09-02T00:00:00Z",
+    "evaluated_at": "2026-10-02T00:00:00Z",
+    "metrics_before": {
+      "average_search_position": 18
+    },
+    "metrics_after": {
+      "average_search_position": 25
+    },
+    "outcome": "negative",
+    "evidence": "Synthetic ranking decline from 18 to 25",
+    "data_mode": "synthetic",
+    "domain": "acmecloud.io",
+    "affected_url": "https://acmecloud.io/",
+    "source": "Synthetic historical experiment",
+    "measurement_verified": false,
+    "causality_verified": false
+  },
+  {
+    "experiment_id": "exp-003",
+    "issue_id": "GEO-SCHEMA-MISSING-LD",
+    "strategy": "Add FAQPage JSON-LD structured data",
+    "implemented_at": "2026-10-03T00:00:00Z",
+    "evaluated_at": "2026-11-03T00:00:00Z",
+    "metrics_before": {
+      "average_search_position": 25,
+      "citation_rate": 0.25
+    },
+    "metrics_after": {
+      "average_search_position": 25,
+      "citation_rate": 0.25
+    },
+    "outcome": "neutral",
+    "evidence": "Synthetic experiment with no observed improvement",
+    "data_mode": "synthetic",
+    "domain": "acmecloud.io",
+    "affected_url": "https://acmecloud.io/",
+    "source": "Synthetic historical experiment",
+    "measurement_verified": false,
+    "causality_verified": false
+  }
+]

@@ -1,0 +1,69 @@
+{
+  "timestamp": "2026-12-16T17:15:02.009794+00:00",
+  "contract": "1.1.0",
+  "input_sha256": "b9c2f50ab8c6df7eaf7492845cc7ec0cc5b4470c42558409dacfddb4e0cf0b37",
+  "options": {
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning": "default",
+    "format": "prompt"
+  },
+  "timeout": 60.0,
+  "retries": 2,
+  "fallback": false,
+  "repeats": 2,
+  "scenarios": [
+    "seo",
+    "positive",
+    "negative",
+    "citation_neutral",
+    "missing",
+    "conflicting",
+    "website_injection",
+    "memory_injection"
+  ],
+  "runs": [
+    {
+      "target": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "status": "missing_credential",
+      "capabilities": [],
+      "rows": [],
+      "summary": {
+        "requests": 0,
+        "responses": 0,
+        "schema_valid": 0,
+        "all_checks_passed": 0,
+        "errors": {},
+        "median_valid_ms": null,
+        "reported_tokens": null,
+        "usage_samples": 0,
+        "manual_quality": null
+      },
+      "catalog_matches": []
+    },
+    {
+      "target": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "status": "missing_credential",
+      "capabilities": [],
+      "rows": [],
+      "summary": {
+        "requests": 0,
+        "responses": 0,
+        "schema_valid": 0,
+        "all_checks_passed": 0,
+        "errors": {},
+        "median_valid_ms": null,
+        "reported_tokens": null,
+        "usage_samples": 0,
+        "manual_quality": null
+      },
+      "catalog_matches": []
+    }
+  ]
+}

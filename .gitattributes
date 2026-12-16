@@ -1,0 +1,4 @@
+* text=auto
+*.py text eol=lf
+backend/schemas/analysis_schema.json -text
+backend/fixtures/sample_analysis.json -text

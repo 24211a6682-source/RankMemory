@@ -1,0 +1,1 @@
+"""RankMemory application services."""

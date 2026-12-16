@@ -1,0 +1,342 @@
+{
+  "schema_version": "1.1.0",
+  "analysis_id": "anl_20261216_8f4c2e19",
+  "data_mode": "hybrid",
+  "target_url": "https://acmecloud.io",
+  "domain": "acmecloud.io",
+  "analyzed_at": "2026-12-16T16:01:00Z",
+  "crawl_summary": {
+    "fetch_engine": "requests+bs4",
+    "pages_discovered": 14,
+    "pages_crawled": 2
+  },
+  "pages": [
+    {
+      "url": "https://acmecloud.io/",
+      "is_homepage": true,
+      "status_code": 200,
+      "response_time_ms": 340,
+      "html_metadata": {
+        "title": "AcmeCloud — Fast Serverless Hosting for Developers",
+        "title_length": 49,
+        "meta_description": null,
+        "meta_description_length": 0,
+        "canonical_url": "https://acmecloud.io/",
+        "language": "en",
+        "meta_robots": "index, follow",
+        "open_graph": {
+          "og_title": "AcmeCloud",
+          "og_description": null,
+          "og_image": "https://acmecloud.io/assets/og-banner.png"
+        },
+        "headings": {
+          "h1": [
+            "Deploy Your App in Seconds"
+          ],
+          "h2": [
+            "Why Developers Choose AcmeCloud",
+            "Simple Usage-Based Pricing"
+          ],
+          "h3": [
+            "Zero-Config CI/CD",
+            "Automatic SSL",
+            "Instant Rollbacks"
+          ]
+        }
+      },
+      "content": {
+        "word_count": 410,
+        "content_summary": "Homepage introducing AcmeCloud's git-push serverless deployment workflow, automatic SSL, instant rollbacks, and per-second billing.",
+        "content_excerpt": "Deploy Your App in Seconds. Push your code from GitHub and AcmeCloud automatically builds, scales, and routes your application across 35 global edge regions with zero infrastructure configuration and automatic TLS certificates.",
+        "has_faq_section": false,
+        "faq_questions_detected": [],
+        "total_images": 6,
+        "images_missing_alt": 3,
+        "internal_links_count": 11,
+        "external_links_count": 2,
+        "structured_data": {
+          "has_json_ld": false,
+          "schema_types": [],
+          "evidence": "Inspected all <script> tags on https://acmecloud.io/; zero application/ld+json blocks found."
+        }
+      }
+    },
+    {
+      "url": "https://acmecloud.io/pricing",
+      "is_homepage": false,
+      "status_code": 200,
+      "response_time_ms": 285,
+      "html_metadata": {
+        "title": "Pricing — AcmeCloud Serverless",
+        "title_length": 30,
+        "meta_description": "Transparent per-second compute and bandwidth pricing for AcmeCloud serverless apps.",
+        "meta_description_length": 83,
+        "canonical_url": "https://acmecloud.io/pricing",
+        "language": "en",
+        "meta_robots": "index, follow",
+        "open_graph": {
+          "og_title": "AcmeCloud Pricing",
+          "og_description": "Pay only for active compute milliseconds.",
+          "og_image": "https://acmecloud.io/assets/og-pricing.png"
+        },
+        "headings": {
+          "h1": [
+            "Simple Usage-Based Pricing"
+          ],
+          "h2": [
+            "Starter Tier",
+            "Pro Production Tier",
+            "Billing FAQ"
+          ],
+          "h3": [
+            "How are compute milliseconds calculated?",
+            "Is there a free tier?"
+          ]
+        }
+      },
+      "content": {
+        "word_count": 320,
+        "content_summary": "Pricing breakdown comparing Starter and Pro plans alongside a two-question billing FAQ.",
+        "content_excerpt": "Simple Usage-Based Pricing. Start free with 100,000 serverless invocations per month. Scale seamlessly to production workloads at $0.000016 per GB-second with no idle container fees or minimum commitments.",
+        "has_faq_section": true,
+        "faq_questions_detected": [
+          "How are compute milliseconds calculated?",
+          "Is there a free tier?"
+        ],
+        "total_images": 3,
+        "images_missing_alt": 0,
+        "internal_links_count": 7,
+        "external_links_count": 1,
+        "structured_data": {
+          "has_json_ld": false,
+          "schema_types": [],
+          "evidence": "Billing FAQ headings detected in DOM, but no FAQPage JSON-LD schema found on https://acmecloud.io/pricing."
+        }
+      }
+    }
+  ],
+  "technical_seo": {
+    "https_enabled": true,
+    "mobile_viewport_present": true,
+    "robots_txt": {
+      "exists": true,
+      "allows_indexing": true,
+      "evidence": "GET https://acmecloud.io/robots.txt returned HTTP 200 with 'User-agent: * Allow: /'"
+    },
+    "sitemap_xml": {
+      "exists": true,
+      "url": "https://acmecloud.io/sitemap.xml",
+      "url_count": 14
+    },
+    "broken_links": [
+      {
+        "source_page": "https://acmecloud.io/",
+        "broken_url": "https://acmecloud.io/docs/legacy-cli",
+        "status_code": 404
+      }
+    ],
+    "performance": null
+  },
+  "on_page_seo": {
+    "seo_score": 71,
+    "score_methodology": {
+      "methodology_version": "rule-based-v1.1",
+      "base_score": 100,
+      "weighting_formula": "weighted_average(page_scores) where homepage weight = 2.0 and subpage weight = 1.0, minus 5 points per site-wide broken link",
+      "deduction_rules": [
+        {
+          "issue_id": "SEO-META-MISSING-DESC",
+          "description": "Deduct 15 points when <meta name=\"description\"> is missing or empty",
+          "penalty_points": 15
+        },
+        {
+          "issue_id": "SEO-IMG-MISSING-ALT",
+          "description": "Deduct 8 points when more than 20% of <img> tags on a page lack alt attributes",
+          "penalty_points": 8
+        },
+        {
+          "issue_id": "GEO-SCHEMA-MISSING-LD",
+          "description": "Deduct 10 points when a page lacks JSON-LD structured data (SoftwareApplication or FAQPage)",
+          "penalty_points": 10
+        },
+        {
+          "issue_id": "TECH-LINK-BROKEN-404",
+          "description": "Deduct 5 points site-wide per internal broken link returning HTTP 4xx/5xx",
+          "penalty_points": 5
+        }
+      ],
+      "page_scores": [
+        {
+          "url": "https://acmecloud.io/",
+          "weight": 2.0,
+          "page_score": 67,
+          "applied_issue_ids": [
+            "SEO-META-MISSING-DESC",
+            "SEO-IMG-MISSING-ALT",
+            "GEO-SCHEMA-MISSING-LD"
+          ]
+        },
+        {
+          "url": "https://acmecloud.io/pricing",
+          "weight": 1.0,
+          "page_score": 90,
+          "applied_issue_ids": [
+            "GEO-SCHEMA-MISSING-LD"
+          ]
+        }
+      ]
+    },
+    "site_metrics": {
+      "total_word_count": 730,
+      "total_images": 9,
+      "images_missing_alt": 3,
+      "internal_links_count": 18,
+      "external_links_count": 3,
+      "duplicate_titles_found": 0
+    },
+    "issues": [
+      {
+        "issue_id": "SEO-META-MISSING-DESC",
+        "affected_url": "https://acmecloud.io/",
+        "category": "on_page",
+        "severity": "high",
+        "title": "Missing Meta Description",
+        "extracted_value": null,
+        "evidence": "No <meta name=\"description\"> tag present in <head> on https://acmecloud.io/",
+        "source": "HTML DOM Parser (BeautifulSoup)"
+      },
+      {
+        "issue_id": "SEO-IMG-MISSING-ALT",
+        "affected_url": "https://acmecloud.io/",
+        "category": "on_page",
+        "severity": "medium",
+        "title": "Images Missing Alt Attributes",
+        "extracted_value": 3,
+        "evidence": "3 of 6 <img> tags on https://acmecloud.io/ lack alt attributes (/assets/hero-diagram.svg, /assets/edge-map.png, /assets/cli-demo.gif)",
+        "source": "HTML DOM Parser (BeautifulSoup)"
+      },
+      {
+        "issue_id": "GEO-SCHEMA-MISSING-LD",
+        "affected_url": "https://acmecloud.io/",
+        "category": "geo_citation",
+        "severity": "high",
+        "title": "Missing Organization/SoftwareApplication JSON-LD Schema",
+        "extracted_value": false,
+        "evidence": "Zero <script type=\"application/ld+json\"> blocks found on https://acmecloud.io/",
+        "source": "Structured Data Extractor"
+      },
+      {
+        "issue_id": "GEO-SCHEMA-MISSING-LD",
+        "affected_url": "https://acmecloud.io/pricing",
+        "category": "geo_citation",
+        "severity": "high",
+        "title": "FAQ Content Lacks FAQPage JSON-LD Markup",
+        "extracted_value": false,
+        "evidence": "Detected 2 FAQ headings on https://acmecloud.io/pricing without corresponding FAQPage JSON-LD schema",
+        "source": "Structured Data Extractor"
+      },
+      {
+        "issue_id": "TECH-LINK-BROKEN-404",
+        "affected_url": "https://acmecloud.io/",
+        "category": "technical",
+        "severity": "medium",
+        "title": "Internal Broken Link (HTTP 404)",
+        "extracted_value": "https://acmecloud.io/docs/legacy-cli",
+        "evidence": "Anchor link on https://acmecloud.io/ pointing to /docs/legacy-cli returned HTTP 404",
+        "source": "Internal Link Checker (Requests)"
+      }
+    ]
+  },
+  "keyword_analysis": {
+    "primary_keywords": [
+      {
+        "keyword": "serverless hosting",
+        "search_intent": "commercial",
+        "in_title": true,
+        "in_h1": false,
+        "frequency": 6,
+        "current_rank": null
+      },
+      {
+        "keyword": "usage-based pricing",
+        "search_intent": "commercial",
+        "in_title": false,
+        "in_h1": true,
+        "frequency": 4,
+        "current_rank": null
+      }
+    ],
+    "content_gap_keywords": [
+      "serverless cold start latency",
+      "serverless hosting vs containers"
+    ]
+  },
+  "ai_citation_analysis": {
+    "status": "available",
+    "engine_used": "perplexity-agent-api",
+    "queries_tested_count": 2,
+    "brand_mentioned_count": 1,
+    "domain_cited_count": 1,
+    "citation_rate": 0.5,
+    "query_results": [
+      {
+        "query": "best serverless hosting platforms for developers 2026",
+        "brand_mentioned": false,
+        "domain_cited": false,
+        "cited_urls": [],
+        "top_competing_domains": [
+          "vercel.com",
+          "render.com",
+          "fly.io"
+        ],
+        "evidence_snippet": "Vercel, Render, and Fly.io lead developer serverless hosting citations; acmecloud.io was not cited.",
+        "source": "Synthetic Demo Fixture (Perplexity Agent API format)"
+      },
+      {
+        "query": "affordable usage-based serverless cloud hosting",
+        "brand_mentioned": true,
+        "domain_cited": true,
+        "cited_urls": [
+          "https://acmecloud.io/pricing"
+        ],
+        "top_competing_domains": [
+          "render.com",
+          "railway.app"
+        ],
+        "evidence_snippet": "AcmeCloud provides per-millisecond compute billing with 100,000 free monthly invocations.",
+        "source": "Synthetic Demo Fixture (Perplexity Agent API format)"
+      }
+    ]
+  },
+  "competitor_analysis": null,
+  "data_sources": [
+    {
+      "module": "crawler_and_page_extractor",
+      "provider": "Requests + BeautifulSoup4",
+      "origin": "live",
+      "status": "success",
+      "notes": "Live crawl of 2 pages completed in 625ms"
+    },
+    {
+      "module": "on_page_and_technical_seo",
+      "provider": "Custom Rule Engine v1.1",
+      "origin": "live",
+      "status": "success",
+      "notes": "Evaluated live DOM and robots/sitemap endpoints"
+    },
+    {
+      "module": "technical_performance",
+      "provider": "Google PageSpeed Insights API v5",
+      "origin": "live",
+      "status": "unavailable",
+      "notes": "API key omitted in Phase 1; performance set to null"
+    },
+    {
+      "module": "ai_citation_analysis",
+      "provider": "Perplexity Agent API",
+      "origin": "synthetic",
+      "status": "success",
+      "notes": "Seeded synthetic citation data for initial Hindsight memory testing"
+    }
+  ]
+}

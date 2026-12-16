@@ -1,0 +1,840 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WebsiteIntelligenceReport",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "analysis_id",
+    "data_mode",
+    "target_url",
+    "domain",
+    "analyzed_at",
+    "crawl_summary",
+    "pages",
+    "technical_seo",
+    "on_page_seo",
+    "keyword_analysis",
+    "ai_citation_analysis",
+    "data_sources"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.1.0"
+    },
+    "analysis_id": {
+      "type": "string",
+      "minLength": 8
+    },
+    "data_mode": {
+      "type": "string",
+      "enum": [
+        "live",
+        "hybrid",
+        "synthetic"
+      ]
+    },
+    "target_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "analyzed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "crawl_summary": {
+      "type": "object",
+      "required": [
+        "fetch_engine",
+        "pages_discovered",
+        "pages_crawled"
+      ],
+      "properties": {
+        "fetch_engine": {
+          "type": "string",
+          "enum": [
+            "requests+bs4",
+            "playwright"
+          ]
+        },
+        "pages_discovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pages_crawled": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "url",
+          "is_homepage",
+          "status_code",
+          "response_time_ms",
+          "html_metadata",
+          "content"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "is_homepage": {
+            "type": "boolean"
+          },
+          "status_code": {
+            "type": "integer"
+          },
+          "response_time_ms": {
+            "type": "integer"
+          },
+          "html_metadata": {
+            "type": "object",
+            "required": [
+              "title",
+              "title_length",
+              "meta_description",
+              "meta_description_length",
+              "canonical_url",
+              "language",
+              "meta_robots",
+              "open_graph",
+              "headings"
+            ],
+            "properties": {
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_length": {
+                "type": "integer"
+              },
+              "meta_description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "meta_description_length": {
+                "type": "integer"
+              },
+              "canonical_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "language": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "meta_robots": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "open_graph": {
+                "type": "object",
+                "properties": {
+                  "og_title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "og_description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "og_image": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "headings": {
+                "type": "object",
+                "required": [
+                  "h1",
+                  "h2",
+                  "h3"
+                ],
+                "properties": {
+                  "h1": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "h2": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "h3": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "content": {
+            "type": "object",
+            "required": [
+              "word_count",
+              "content_summary",
+              "content_excerpt",
+              "has_faq_section",
+              "faq_questions_detected",
+              "total_images",
+              "images_missing_alt",
+              "internal_links_count",
+              "external_links_count",
+              "structured_data"
+            ],
+            "properties": {
+              "word_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "content_summary": {
+                "type": "string"
+              },
+              "content_excerpt": {
+                "type": "string"
+              },
+              "has_faq_section": {
+                "type": "boolean"
+              },
+              "faq_questions_detected": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "total_images": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "images_missing_alt": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "internal_links_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "external_links_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "structured_data": {
+                "type": "object",
+                "required": [
+                  "has_json_ld",
+                  "schema_types",
+                  "evidence"
+                ],
+                "properties": {
+                  "has_json_ld": {
+                    "type": "boolean"
+                  },
+                  "schema_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "technical_seo": {
+      "type": "object",
+      "required": [
+        "https_enabled",
+        "mobile_viewport_present",
+        "robots_txt",
+        "sitemap_xml",
+        "broken_links",
+        "performance"
+      ],
+      "properties": {
+        "https_enabled": {
+          "type": "boolean"
+        },
+        "mobile_viewport_present": {
+          "type": "boolean"
+        },
+        "robots_txt": {
+          "type": "object",
+          "required": [
+            "exists",
+            "allows_indexing",
+            "evidence"
+          ],
+          "properties": {
+            "exists": {
+              "type": "boolean"
+            },
+            "allows_indexing": {
+              "type": "boolean"
+            },
+            "evidence": {
+              "type": "string"
+            }
+          }
+        },
+        "sitemap_xml": {
+          "type": "object",
+          "required": [
+            "exists",
+            "url",
+            "url_count"
+          ],
+          "properties": {
+            "exists": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url_count": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        },
+        "broken_links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "source_page",
+              "broken_url",
+              "status_code"
+            ],
+            "properties": {
+              "source_page": {
+                "type": "string"
+              },
+              "broken_url": {
+                "type": "string"
+              },
+              "status_code": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "performance": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "performance_score": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "seo_audit_score": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "lcp_ms": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "inp_ms": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "cls_score": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "on_page_seo": {
+      "type": "object",
+      "required": [
+        "seo_score",
+        "score_methodology",
+        "site_metrics",
+        "issues"
+      ],
+      "properties": {
+        "seo_score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "score_methodology": {
+          "type": "object",
+          "required": [
+            "methodology_version",
+            "base_score",
+            "weighting_formula",
+            "deduction_rules",
+            "page_scores"
+          ],
+          "properties": {
+            "methodology_version": {
+              "type": "string"
+            },
+            "base_score": {
+              "type": "integer"
+            },
+            "weighting_formula": {
+              "type": "string"
+            },
+            "deduction_rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "issue_id",
+                  "description",
+                  "penalty_points"
+                ],
+                "properties": {
+                  "issue_id": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "penalty_points": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "page_scores": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "url",
+                  "weight",
+                  "page_score",
+                  "applied_issue_ids"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "weight": {
+                    "type": "number"
+                  },
+                  "page_score": {
+                    "type": "integer"
+                  },
+                  "applied_issue_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "site_metrics": {
+          "type": "object",
+          "required": [
+            "total_word_count",
+            "total_images",
+            "images_missing_alt",
+            "internal_links_count",
+            "external_links_count",
+            "duplicate_titles_found"
+          ],
+          "properties": {
+            "total_word_count": {
+              "type": "integer"
+            },
+            "total_images": {
+              "type": "integer"
+            },
+            "images_missing_alt": {
+              "type": "integer"
+            },
+            "internal_links_count": {
+              "type": "integer"
+            },
+            "external_links_count": {
+              "type": "integer"
+            },
+            "duplicate_titles_found": {
+              "type": "integer"
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "issue_id",
+              "affected_url",
+              "category",
+              "severity",
+              "title",
+              "extracted_value",
+              "evidence",
+              "source"
+            ],
+            "properties": {
+              "issue_id": {
+                "type": "string"
+              },
+              "affected_url": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "technical",
+                  "on_page",
+                  "content",
+                  "geo_citation"
+                ]
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "extracted_value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "keyword_analysis": {
+      "type": "object",
+      "required": [
+        "primary_keywords",
+        "content_gap_keywords"
+      ],
+      "properties": {
+        "primary_keywords": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "keyword",
+              "search_intent",
+              "in_title",
+              "in_h1",
+              "frequency",
+              "current_rank"
+            ],
+            "properties": {
+              "keyword": {
+                "type": "string"
+              },
+              "search_intent": {
+                "type": "string",
+                "enum": [
+                  "informational",
+                  "commercial",
+                  "transactional",
+                  "navigational"
+                ]
+              },
+              "in_title": {
+                "type": "boolean"
+              },
+              "in_h1": {
+                "type": "boolean"
+              },
+              "frequency": {
+                "type": "integer"
+              },
+              "current_rank": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "content_gap_keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ai_citation_analysis": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "status",
+        "engine_used",
+        "queries_tested_count",
+        "brand_mentioned_count",
+        "domain_cited_count",
+        "citation_rate",
+        "query_results"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "engine_used": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "queries_tested_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "brand_mentioned_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "domain_cited_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "citation_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "query_results": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "query",
+              "brand_mentioned",
+              "domain_cited",
+              "cited_urls",
+              "top_competing_domains",
+              "evidence_snippet",
+              "source"
+            ],
+            "properties": {
+              "query": {
+                "type": "string"
+              },
+              "brand_mentioned": {
+                "type": "boolean"
+              },
+              "domain_cited": {
+                "type": "boolean"
+              },
+              "cited_urls": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "top_competing_domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "evidence_snippet": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "competitor_analysis": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "competitor_url",
+          "seo_score",
+          "citation_rate",
+          "strengths",
+          "content_gaps_vs_target",
+          "source"
+        ],
+        "properties": {
+          "competitor_url": {
+            "type": "string"
+          },
+          "seo_score": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "citation_rate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "strengths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "content_gaps_vs_target": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "data_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "module",
+          "provider",
+          "origin",
+          "status",
+          "notes"
+        ],
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "live",
+              "synthetic"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "unavailable",
+              "fallback"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
