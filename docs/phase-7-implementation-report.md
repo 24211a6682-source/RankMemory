@@ -10,6 +10,14 @@ React, Vite, TypeScript and Tailwind dashboard with Supabase registration, login
 - Browser recall correctly reported unavailable with Hindsight disabled. Successful recall was tested with an offline service double. Hosted Supabase login and email confirmation remain unverified because the publishable key was absent.
 - No hosted migration, hosted test data, live memory writes, external website changes or Phase 8 work.
 
+## Hosted follow-up — 17 December 2026
+
+Partial verification at `b69493e`. The hosted project advertised ES256 keys. A read-only runtime transaction found 13 tables with active forced RLS and no visible websites or analyses without tenant context.
+The dashboard memories handler returned six real Hindsight facts covering all three expected synthetic experiments. The tenant mapping was isolated in SQLite, where an outsider was denied.
+Vite found neither VITE_SUPABASE_URL nor VITE_SUPABASE_PUBLISHABLE_KEY in development or production. Only frontend/.env.example was present. Registration, email confirmation, login, authenticated browser access and two-user hosted isolation remain unverified. Disposable inbox access is also needed.
+Automatic review blocked the temporary hosted principal test over possible persistent profile inserts. No hosted records changed, no migrations ran and no memory writes occurred.
+All 112 regression tests and the frontend production build passed again.
+
 ## Run
 
 Set the two public frontend variables from frontend/.env.example for the backend's Supabase project. In frontend run `npm ci` then `npm run dev`. Vite proxies /api/ and /preview/learning to FastAPI on 127.0.0.1:8000. For deployment serve dist over HTTPS and proxy both paths on the same origin.
