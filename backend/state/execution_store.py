@@ -327,7 +327,6 @@ def execute_approval(
         _require_authority(repo, workspace, site, now)
         approval = repo.db.scalar(
             select(Approval).filter_by(workspace_id=workspace, website_id=site, id=approval_id)
-            .with_for_update()
         )
         if not approval:
             raise Failure(404, "approval_not_found")
