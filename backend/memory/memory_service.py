@@ -52,6 +52,9 @@ class MemoryService:
 
     def create_bank(self, domain: str, synthetic: bool = False) -> str:
         requested = MemoryScope(domain, synthetic)
+        if self._scope is not None and self._scope.workspace_id is not None:
+            requested = MemoryScope(domain, synthetic, workspace_id=self._scope.workspace_id,
+                                    website_id=self._scope.website_id)
         if self._scope is None and requested.test_mode:
             # Compatibility for local scripts. Production callers bind a scope up front.
             self._scope = requested

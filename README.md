@@ -1,5 +1,7 @@
 # RankMemory
 
+**Phase 3** adds the transactional state and identity foundation. Read the [setup guide and ER diagram](docs/phase-3.md), [Phase 2.1 results](docs/phase-2.1.md) and [current handoff](RankMemory_Codex_Handoff.md). No hosted database migration has been run.
+
 RankMemory includes an offline-tested v1.1.0 analysis boundary, Hindsight integration, NVIDIA and Groq clients, and a controlled evaluation runner. See the [Phase 1 foundation](docs/phase-1.md) and [Phase 2 provider and benchmark guide](docs/phase-2.md). The application server and dashboard are future phases.
 
 ## Backend setup on Windows

@@ -1,0 +1,200 @@
+"""UUID identities and composite foreign keys enforce site and workspace ancestry."""
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    JSON, Boolean, CheckConstraint as Check, DateTime, Float, ForeignKey as FK,
+    ForeignKeyConstraint as Link, Index, Integer, String, UniqueConstraint as Unique, func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column as col
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Entity(Base):
+    __abstract__ = True
+    id: Mapped[UUID] = col(primary_key=True, default=uuid4)
+    created_at: Mapped[datetime] = col(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = col(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Profile(Entity):
+    __tablename__ = "profiles"
+    id: Mapped[UUID] = col(primary_key=True)  # Supabase sub, never generated locally
+    active: Mapped[bool] = col(Boolean, default=True)
+
+
+class Workspace(Entity):
+    __tablename__ = "workspaces"
+    name: Mapped[str] = col(String(120))
+    owner_id: Mapped[UUID] = col(FK("profiles.id"), index=True)
+    active: Mapped[bool] = col(default=True)
+    __table_args__ = (Check("length(trim(name)) > 0"), Unique("id", "owner_id"))
+
+
+class Member(Entity):
+    __tablename__ = "memberships"
+    workspace_id: Mapped[UUID]
+    owner_id: Mapped[UUID]
+    user_id: Mapped[UUID] = col(FK("profiles.id"), index=True)
+    role: Mapped[str] = col(String(16))
+    __table_args__ = (Unique("workspace_id", "user_id"),
+                      Link(["workspace_id", "owner_id"], ["workspaces.id", "workspaces.owner_id"]),
+                      Check("owner_id <> user_id"),
+                      Check("role IN ('admin','analyst','viewer')"))
+
+
+class Website(Entity):
+    __tablename__ = "websites"
+    workspace_id: Mapped[UUID] = col(FK("workspaces.id"))
+    domain: Mapped[str] = col(String(253))
+    active: Mapped[bool] = col(default=True)
+    __table_args__ = (Unique("workspace_id", "domain"), Unique("workspace_id", "id"),
+                      Check("domain = lower(trim(domain)) AND length(domain) > 0"))
+
+
+class SiteEntity(Entity):
+    __abstract__ = True
+    workspace_id: Mapped[UUID]
+    website_id: Mapped[UUID]
+
+
+def site_link():
+    return Link(["workspace_id", "website_id"], ["websites.workspace_id", "websites.id"])
+
+
+def lineage(table, key):
+    return Link(["workspace_id", "website_id", key],
+                [f"{table}.{k}" for k in ("workspace_id", "website_id", "id")])
+
+
+def parent_key():
+    return Unique("workspace_id", "website_id", "id")
+
+
+class Authority(SiteEntity):
+    __tablename__ = "authorities"
+    status: Mapped[str] = col(String(16), default="public")
+    proof_ref: Mapped[str | None]
+    verified_at: Mapped[datetime | None] = col(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = col(DateTime(timezone=True))
+    granted_by: Mapped[UUID | None] = col(FK("profiles.id"))
+    __table_args__ = (
+        site_link(), Unique("workspace_id", "website_id"),
+        Check("status IN ('public','verified','authorized','revoked')"),
+        Check("status IN ('public','revoked') OR (proof_ref IS NOT NULL AND length(trim(proof_ref)) > 0 "
+              "AND verified_at IS NOT NULL AND expires_at IS NOT NULL AND expires_at > verified_at)"),
+        Check("status != 'authorized' OR granted_by IS NOT NULL"),
+    )
+
+
+class Analysis(SiteEntity):
+    __tablename__ = "analyses"
+    external_id: Mapped[str]
+    version: Mapped[str]
+    mode: Mapped[str]
+    environment: Mapped[str]
+    observed_at: Mapped[datetime] = col(DateTime(timezone=True))
+    audit_score: Mapped[int]
+    report: Mapped[dict] = col(JSON)
+    sources: Mapped[list] = col(JSON)
+    warnings: Mapped[list] = col(JSON)
+    digest: Mapped[str] = col(String(64))
+    __table_args__ = (
+        site_link(), parent_key(), Unique("workspace_id", "website_id", "environment", "external_id"),
+        Unique("workspace_id", "website_id", "environment", "id"),
+        Check("mode IN ('synthetic','hybrid','live') AND environment IN ('test','live')"),
+        Check("environment != 'live' OR mode = 'live'"),
+        Check("audit_score BETWEEN 0 AND 100"),
+        Index("analysis_history", "workspace_id", "website_id", "observed_at"),
+    )
+
+
+class Issue(SiteEntity):
+    __tablename__ = "issues"
+    analysis_id: Mapped[UUID]
+    code: Mapped[str]
+    page: Mapped[str]
+    detail: Mapped[dict] = col(JSON)
+    __table_args__ = (lineage("analyses", "analysis_id"), parent_key(),
+                      Unique("analysis_id", "code", "page"))
+
+
+class Recommendation(SiteEntity):
+    __tablename__ = "recommendations"
+    issue_id: Mapped[UUID]
+    proposal: Mapped[dict] = col(JSON)
+    status: Mapped[str] = col(default="proposed")
+    __table_args__ = (lineage("issues", "issue_id"), parent_key(),
+                      Check("status IN ('proposed','approved','rejected','expired')"),
+                      Index("recommendation_issue", "workspace_id", "website_id", "issue_id"))
+
+
+class Experiment(SiteEntity):
+    __tablename__ = "experiments"
+    recommendation_id: Mapped[UUID]
+    status: Mapped[str] = col(default="planned")
+    __table_args__ = (lineage("recommendations", "recommendation_id"), parent_key(),
+                      Check("status IN ('planned','applied','measuring','evaluated','failed','rolled_back')"))
+
+
+class Measurement(SiteEntity):
+    __tablename__ = "measurements"
+    experiment_id: Mapped[UUID]
+    metric: Mapped[str]
+    value: Mapped[float | None] = col(Float)
+    source: Mapped[str]
+    origin: Mapped[str]
+    verified: Mapped[bool] = col(default=False)
+    observed_at: Mapped[datetime] = col(DateTime(timezone=True))
+    __table_args__ = (
+        lineage("experiments", "experiment_id"),
+        Unique("experiment_id", "metric", "observed_at", "source"),
+        Check("origin IN ('synthetic','live','unavailable') AND length(trim(source)) > 0"),
+        Check("(origin='unavailable') = (value IS NULL)"),
+        Check("NOT verified OR (origin='live' AND value IS NOT NULL)"),
+        Check("metric IN ('average_search_position','organic_clicks','citation_rate')"),
+        Check("value IS NULL OR (value >= 0 AND value < 1e100 AND "
+              "(metric!='citation_rate' OR value<=1) AND "
+              "(metric!='average_search_position' OR value>=1) AND "
+              "(metric!='organic_clicks' OR value=floor(value)))"),
+    )
+
+
+class Bank(SiteEntity):
+    __tablename__ = "banks"
+    environment: Mapped[str]
+    bank_id: Mapped[str] = col(unique=True)
+    __table_args__ = (site_link(), Unique("workspace_id", "website_id", "environment"),
+                      Check("environment IN ('test','live')"))
+
+
+class Outbox(SiteEntity):
+    __tablename__ = "outbox"
+    environment: Mapped[str]
+    analysis_id: Mapped[UUID] = col(unique=True)
+    status: Mapped[str] = col(default="pending")
+    attempts: Mapped[int] = col(Integer, default=0)
+    available_at: Mapped[datetime] = col(DateTime(timezone=True), server_default=func.now())
+    lease: Mapped[UUID | None]
+    error_code: Mapped[str | None]
+    __table_args__ = (
+        Link(["workspace_id", "website_id", "environment"],
+             ["banks.workspace_id", "banks.website_id", "banks.environment"]),
+        Link(["workspace_id", "website_id", "environment", "analysis_id"],
+             ["analyses.workspace_id", "analyses.website_id", "analyses.environment", "analyses.id"]),
+        Check("status IN ('pending','leased','retry','sent','dead') AND attempts >= 0"),
+        Check("(status='leased') = (lease IS NOT NULL)"),
+        Index("outbox_due", "workspace_id", "status", "available_at"),
+    )
+
+
+class Activity(Entity):
+    __tablename__ = "activity"
+    workspace_id: Mapped[UUID] = col(FK("workspaces.id"))
+    actor_id: Mapped[UUID] = col(FK("profiles.id"))
+    event: Mapped[str]
+    resource_id: Mapped[UUID]
+    __table_args__ = (Index("activity_history", "workspace_id", "created_at"),)

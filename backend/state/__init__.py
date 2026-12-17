@@ -1,0 +1,1 @@
+"""RankMemory transactional application state."""
