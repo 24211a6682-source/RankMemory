@@ -1,13 +1,16 @@
 """Run from backend with uvicorn api:app."""
 import asyncio
+import os
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
+from services import grounded, preview
 from state.dependencies import application
 from state.service import Application, Conflict
 
@@ -66,3 +69,52 @@ async def audit(workspace_id: UUID, website_id: UUID, options: Options = Options
 def read_audit(workspace_id: UUID, website_id: UUID, audit_id: UUID,
                client: Application = Depends(application)):
     return scorecard(client, workspace_id, website_id, audit_id)
+
+
+def real_preview(client, workspace, site, audit, snapshot, arm=None):
+    mode = os.getenv("RM_PREVIEW_MODE", "mock")
+    if mode == "mock" and arm != "hindsight":
+        return None
+    if mode == "mock":
+        raise Failure(422, "wrong_history_mode")
+    if mode != "groq":
+        raise Failure(503, "preview_configuration")
+    scope = client.memory_scope(workspace, site, test=True)
+    result = asyncio.run(grounded.run(snapshot, audit, scope, arm))
+    client.audit_snapshot(workspace, site, audit, for_preview=True)
+    return result
+
+
+@app.post(ROOT + "/{audit_id}/recommendations")
+def recommend(workspace_id: UUID, website_id: UUID, audit_id: UUID,
+              options: preview.Options = preview.Options(),
+              client: Application = Depends(application)) -> preview.RecommendationPlan:
+    snapshot = preview.load(client, workspace_id, website_id, audit_id)
+    result = real_preview(client, workspace_id, website_id, audit_id, snapshot, options.history)
+    if result:
+        return result
+    records = preview.history_for(snapshot["report"]) if options.history != "none" else ()
+    return preview.generate(snapshot, audit_id, options.history, records)
+
+
+@app.post(ROOT + "/{audit_id}/comparison")
+def comparison(workspace_id: UUID, website_id: UUID, audit_id: UUID,
+               client: Application = Depends(application)) -> preview.MemoryComparisonResponse:
+    snapshot = preview.load(client, workspace_id, website_id, audit_id)
+    return (real_preview(client, workspace_id, website_id, audit_id, snapshot)
+            or preview.compare(snapshot, audit_id))
+
+
+@app.get("/preview", include_in_schema=False)
+def dashboard():
+    return FileResponse(Path(__file__).resolve().parents[1] / "frontend/preview.html", headers={
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+                                   "connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
+        "Cache-Control": "no-store",
+    })
+
+
+@app.get("/preview.js", include_in_schema=False)
+def dashboard_script():
+    return FileResponse(Path(__file__).resolve().parents[1] / "frontend/preview.js",
+                        media_type="text/javascript")

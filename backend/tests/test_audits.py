@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from api import app
 from services.intelligence import LIMIT, FixtureProducer, HttpProducer, configured
-from state.models import Activity, Analysis, Base, Issue, Outbox, Profile, Website
+from state.models import Activity, Analysis, Base, Issue, Outbox, Profile, Website, Recommendation
 from state.service import Application
 from tests.support import sample
 
@@ -167,3 +167,40 @@ class Audits(unittest.IsolatedAsyncioTestCase):
                 await self.call(200)
         for model in (Analysis, Issue, Outbox):
             self.assertEqual(self.count(model), 0)
+
+    async def test_preview_comparison(self):
+        audit = await self.call(200)
+        path = self.root + "/" + audit["audit_id"]
+        with patch("services.preview.history_for", side_effect=AssertionError):
+            off = await self.call(200, path + "/recommendations")
+        self.assertEqual(off["selected"], [])
+        result = await self.call(200, path + "/comparison")
+        self.assertEqual(result["without_history"]["plan_id"], off["plan_id"])
+        self.assertEqual(len(result["direct"]["selected"]), 3)
+        retrieved = result["mock_retrieval"]
+        self.assertEqual(retrieved["digest"], audit["digest"])
+        self.assertEqual([r["id"] for r in retrieved["selected"]], ["exp-003"])
+        self.assertEqual(result["changed_actions"], [])
+        self.assertEqual([r["page"] for r in result["evidence_only"]], ["https://acmecloud.io/"])
+        for action in retrieved["actions"]:
+            if action["finding"]["page"].endswith("/pricing"):
+                self.assertEqual(action["experiments"], [])
+        self.assertEqual(self.count(Recommendation), 0)
+        self.assertEqual(self.count(Outbox), 1)
+
+    async def test_preview_authorization(self):
+        path = self.root + "/" + (await self.call(200))["audit_id"]
+        await self.call(401, path + "/comparison", auth=False)
+        await self.call(422, path + "/recommendations", body={"history": "hindsight"})
+        await self.call(422, path + "/recommendations", body={"bank_id": "external"})
+        self.actor = self.b.actor
+        await self.call(403, path + "/comparison")
+        self.a.set_member(self.w, self.actor, "viewer")
+        await self.call(403, path + "/recommendations")
+        self.a.set_member(self.w, self.actor, "analyst")
+        await self.call(200, path + "/recommendations", body={"history": "direct"})
+        with Session(self.db) as db:
+            db.query(Activity).filter_by(event="analysis.ingested.mock").update(
+                {"event": "analysis.ingested.real"})
+            db.commit()
+        await self.call(409, path + "/comparison")

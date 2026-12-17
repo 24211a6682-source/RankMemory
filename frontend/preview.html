@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RankMemory · Audit preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#172f31;font:16px/1.5 system-ui}
+main{max-width:1150px;margin:auto;padding:4vw}header,form,.grid{display:flex;flex-wrap:wrap;gap:16px}
+header{justify-content:space-between;align-items:center}b,small{color:#236955;letter-spacing:.06em}
+h1{font-size:clamp(30px,5vw,54px);letter-spacing:-.05em;margin:32px 0 8px}
+form,article{background:white;border:1px solid #d9dfd7;border-radius:14px;padding:20px}
+form{margin-top:24px;align-items:end}label,article{flex:1 1 200px;min-width:0}
+input,button{display:block;padding:12px;font:inherit;border:1px solid #aec0bc;border-radius:8px}
+input{width:100%;margin-top:6px}button{background:#174b42;color:white;cursor:pointer}
+button:disabled{opacity:.6}article{overflow-wrap:anywhere}h3{margin:0 0 8px}
+p{margin:8px 0;color:#45595a}#status{margin:20px 0;font-weight:600}
+section{margin:28px 0}h2{font-size:20px;margin-bottom:4px}
+</style>
+<main>
+<header><strong>RankMemory</strong><small>TEST · PREVIEW ONLY</small></header>
+<h1>Audit comparison</h1>
+<p>AcmeCloud fixture · Synthetic history. Server configuration selects local rules or Groq with Hindsight test retrieval. No edits.</p>
+<form autocomplete="off">
+<label>Workspace ID<input required name="workspace"></label>
+<label>Website ID<input required name="site"></label>
+<label>Audit UUID<input required name="audit"></label>
+<label>Access token<input required type="password" name="token" autocomplete="off"></label>
+<button>Compare</button>
+</form>
+<div id="status" role="status"></div>
+<div id="results"></div>
+</main>
+<script src="/preview.js"></script>
+</html>

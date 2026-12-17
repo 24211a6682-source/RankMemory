@@ -190,8 +190,8 @@ class Application:
             repo.log("analysis.ingested" + (f".{adapter}" if adapter else ""), row.id)
             return row.id
 
-    def audit_snapshot(self, workspace: UUID, site: UUID, key: UUID) -> dict:
-        with self._scope(workspace, READ) as repo:
+    def audit_snapshot(self, workspace: UUID, site: UUID, key: UUID, *, for_preview=False) -> dict:
+        with self._scope(workspace, ANALYZE if for_preview else READ) as repo:
             repo.site(site)
             row = repo.db.scalar(select(Analysis).filter_by(
                 workspace_id=workspace, website_id=site, environment="test", id=key))
@@ -202,7 +202,7 @@ class Application:
                     Activity.event.in_(("analysis.ingested.mock", "analysis.ingested.real"))))
             status = repo.db.scalar(select(Outbox.status).filter_by(
                 workspace_id=workspace, website_id=site, environment="test", analysis_id=key))
-            return dict(report=row.report, warnings=row.warnings, sync_status=status,
+            return dict(report=row.report, digest=row.digest, warnings=row.warnings, sync_status=status,
                         adapter=event.split(".")[-1] if event else "unknown")
 
     def analysis(self, workspace: UUID, site: UUID, key: UUID) -> dict:
