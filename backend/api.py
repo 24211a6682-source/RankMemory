@@ -1,24 +1,92 @@
 """Run from backend with uvicorn api:app."""
 import asyncio
+from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
 from services import execution_routes, grounded, preview
 from services.dashboard import router
-from state.dependencies import application
+from state.database import setting
+from state.dependencies import application, runtime_engine
 from state.service import Application, Conflict
 
-app = FastAPI()
+
+def parse_cors_origins(raw: str | None = None) -> list[str]:
+    """Allow only explicit HTTPS origins (or local dev origins when RM_DEV_CORS=1)."""
+    value = os.getenv("RM_CORS_ORIGINS", "") if raw is None else raw
+    dev = os.getenv("RM_DEV_CORS") == "1"
+    origins: list[str] = []
+    for item in value.split(","):
+        candidate = item.strip()
+        if not candidate:
+            continue
+        url = urlsplit(candidate)
+        if url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+            raise ValueError("CORS origin must not contain credentials, path, query, or fragment")
+        is_https = url.scheme == "https" and bool(url.hostname)
+        is_dev = dev and url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
+        if not (is_https or is_dev):
+            raise ValueError(f"Unsupported CORS origin: {candidate}")
+        origins.append(candidate.rstrip("/"))
+    return origins
+
+
+def configure_cors(target: FastAPI, raw: str | None = None) -> list[str]:
+    origins = parse_cors_origins(raw)
+    if origins:
+        target.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+            max_age=600,
+        )
+    return origins
+
+
+app = FastAPI(openapi_url=None if os.getenv("RM_ENV") == "production" else "/openapi.json")
+configure_cors(app)
 app.include_router(router)
 app.include_router(execution_routes.router)
 ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
+
+
+@app.get("/health", include_in_schema=False)
+def health():
+    return {
+        "status": "ok",
+        "service": "rankmemory-api",
+        "audit_mode": os.getenv("RM_AUDIT_MODE", "mock"),
+        "preview_mode": os.getenv("RM_PREVIEW_MODE", "mock"),
+    }
+
+
+@app.get("/health/ready", include_in_schema=False)
+async def readiness():
+    try:
+        def check_db():
+            with runtime_engine().connect() as conn:
+                conn.execute(text("SELECT 1"))
+
+        await asyncio.to_thread(check_db)
+        if os.getenv("RM_AUDIT_MODE") == "real":
+            await configured().health()
+        if urlsplit(setting("HINDSIGHT_BASE_URL")).scheme != "https":
+            raise ValueError("Invalid Hindsight URL")
+    except Exception:
+        return JSONResponse({"status": "unavailable", "error_code": "service_unready"}, status_code=503)
+    return {"status": "ready", "service": "rankmemory-api"}
 
 
 @app.exception_handler(Failure)

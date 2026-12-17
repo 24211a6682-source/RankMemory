@@ -1,0 +1,14 @@
+.git
+.venv
+.venv-graphify
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+backend/certs
+backend/benchmark-runs
+frontend/dist
+graphify-out
+__pycache__
+*.pyc
+*.log

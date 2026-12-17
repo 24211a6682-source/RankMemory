@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: rankmemory-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: RM_ENV
+        value: production
+      - key: RM_COLOCATE_ANALYZER
+        value: "1"
+      - key: RM_AUDIT_MODE
+        value: mock
+      - key: RM_PREVIEW_MODE
+        value: groq
+      - key: RM_DEV_CORS
+        value: "0"
+      - key: LLM_PROVIDER
+        value: groq
+      - key: LLM_MODEL
+        value: openai/gpt-oss-120b
+      - key: LLM_FALLBACK_PROVIDER
+        value: groq
+      - key: LLM_FALLBACK_MODEL
+        value: openai/gpt-oss-120b
+      - key: LLM_TIMEOUT_SECONDS
+        value: "60"
+      - key: LLM_RETRIES
+        value: "2"
+      - key: LLM_MAX_RETRY_DELAY
+        value: "30"
+      - key: RM_CORS_ORIGINS
+        sync: false
+      - key: RM_AUDIT_TARGET
+        sync: false
+      - key: RM_ANALYZER_HOSTS
+        sync: false
+      - key: RM_AUDIT_TOKEN
+        generateValue: true
+      - key: SUPABASE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_PEM
+        sync: false
+      - key: HINDSIGHT_BASE_URL
+        sync: false
+      - key: HINDSIGHT_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

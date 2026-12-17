@@ -1,6 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL || "";
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "";
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL || "").trim();
+if (
+  rawApiBase &&
+  !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(rawApiBase)
+) {
+  throw Error("VITE_API_BASE_URL must be an HTTPS origin without a path.");
+}
+export const apiBase = rawApiBase;
 export const local =
   import.meta.env.DEV &&
   url === location.origin &&
@@ -260,7 +268,7 @@ export async function api<T>(path: string, body?: object): Promise<T> {
     headers.set("Authorization", "Bearer " + session.access_token);
   }
   if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch(path, {
+  const response = await fetch(apiBase + path, {
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
     headers,
