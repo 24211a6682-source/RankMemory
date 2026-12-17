@@ -2,6 +2,62 @@ const form = document.querySelector("form");
 const statusLine = document.querySelector("#status");
 const results = document.querySelector("#results");
 
+function learning(container, run) {
+  const labels = {none: "No memory", direct: "Direct history", hindsight: "Hindsight retrieval"};
+  const advice = {test: "Run a controlled test", avoid: "Avoid this tactic", gather: "Gather evidence"};
+  const [off, direct, recall] = run.arms;
+  const diff = (a, b) => {
+    if (a.error || b.error) return "Comparison incomplete";
+    const n = a.decisions.filter((d, i) => d.action !== b.decisions[i].action).length;
+    return n + " of " + run.cases.length + " actions differ";
+  };
+  add(container, "p", run.audit.page + " · " + run.model + " · " + run.recorded.slice(0, 10));
+  add(container, "b", "Hindsight vs no memory — " + diff(recall, off));
+  add(container, "p", "Direct vs no memory — " + diff(direct, off) +
+    " · Hindsight vs direct — " + diff(recall, direct));
+  add(container, "p", "One shared audit. Each column shows the selected action and reason. Differences do not establish better performance.");
+  run.cases.forEach((scenario, i) => {
+    const section = add(container, "section");
+    add(section, "h2", scenario.proposal);
+    const actions = run.arms.map(arm => arm.decisions?.[i].action);
+    add(section, "small", actions.includes(undefined) ? "Incomplete" :
+      new Set(actions).size === 1 ? "Tie · same action" : "Different actions");
+    const grid = add(section, "div");
+    grid.className = "grid";
+    for (const arm of run.arms) {
+      const card = add(grid, "article");
+      add(card, "b", labels[arm.arm]);
+      if (arm.error) {
+        add(card, "p", "Run rejected — " + arm.error);
+        continue;
+      }
+      const decision = arm.decisions[i];
+      add(card, "h3", advice[decision.action]);
+      add(card, "p", run.reasons[decision.reason]);
+      const memory = run.synthetic_history[decision.experiment];
+      add(card, "small", memory ? decision.experiment + " · " + memory.evidence : "Audit only");
+    }
+  });
+}
+
+async function replayLearning() {
+  const panel = document.querySelector("#replay");
+  try {
+    const response = await fetch("/preview/learning", {cache: "no-store"});
+    if (!response.ok) throw new Error();
+    const [current, initial] = await response.json();
+    panel.replaceChildren();
+    learning(panel, current);
+    const detail = add(panel, "details");
+    add(detail, "summary", "Initial run · No-memory validation failed · View all outcomes");
+    add(detail, "p", "The repeat clarified which reason labels require a matching experiment for all three arms.");
+    learning(detail, initial);
+  } catch {
+    panel.textContent = "Recorded comparison unavailable.";
+  }
+}
+replayLearning();
+
 function add(parent, tag, text = "") {
   const child = document.createElement(tag);
   child.textContent = text;

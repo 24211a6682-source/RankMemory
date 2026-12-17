@@ -124,3 +124,12 @@ def dashboard():
 def dashboard_script():
     return FileResponse(Path(__file__).resolve().parents[1] / "frontend/preview.js",
                         media_type="text/javascript")
+
+
+@app.get("/preview/learning", include_in_schema=False)
+def learning_replay():
+    """Public fixture-only recordings. No tenant lookup or inference on page load."""
+    import json
+    folder = Path(__file__).resolve().parents[1] / "frontend"
+    return [json.loads((folder / name).read_bytes())
+            for name in ("learning.json", "learning-initial.json")]

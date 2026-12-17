@@ -15,10 +15,21 @@ input{width:100%;margin-top:6px}button{background:#174b42;color:white;cursor:poi
 button:disabled{opacity:.6}article{overflow-wrap:anywhere}h3{margin:0 0 8px}
 p{margin:8px 0;color:#45595a}#status{margin:20px 0;font-weight:600}
 section{margin:28px 0}h2{font-size:20px;margin-bottom:4px}
+summary{cursor:pointer;font-weight:600;padding:12px 0}
+#learning{margin-top:20px;border-top:1px solid #aec0bc}
+#learning article{border-top:4px solid #aec0bc}
+#learning article:last-child{border-top-color:#236955}
+#learning h3{margin-top:10px}
+#learning small{letter-spacing:.03em}
 </style>
 <main>
 <header><strong>RankMemory</strong><small>TEST · PREVIEW ONLY</small></header>
 <h1>Audit comparison</h1>
+<details open id="learning">
+<summary>Learning demonstration · Recorded Groq runs · Synthetic experiments</summary>
+<div id="replay" aria-live="polite">Loading recorded decisions…</div>
+</details>
+<h2>Compare a stored test audit</h2>
 <p>AcmeCloud fixture · Synthetic history. Server configuration selects local rules or Groq with Hindsight test retrieval. No edits.</p>
 <form autocomplete="off">
 <label>Workspace ID<input required name="workspace"></label>
