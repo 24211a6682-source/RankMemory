@@ -1,4 +1,4 @@
-"""Read-only boundary for WebsiteIntelligenceReport v1.1.0."""
+"""Read-only boundary for both WebsiteIntelligenceReport contracts."""
 
 import json
 from dataclasses import dataclass
@@ -26,6 +26,9 @@ def _timestamp(value: object) -> bool:
 
 
 _validator = Draft202012Validator(_schema, format_checker=_formats)
+_new = json.loads(_SCHEMA.with_name("analysis_schema_v1_1_1.json").read_text(encoding="utf8"))
+Draft202012Validator.check_schema(_new)
+_aiohttp_validator = Draft202012Validator(_new, format_checker=_formats)
 
 
 @dataclass(frozen=True)
@@ -76,7 +79,9 @@ def validate_analysis(report: dict[str, Any]) -> AnalysisCheck:
         json.dumps(report, allow_nan=False)
     except (ValueError, TypeError, RecursionError) as exc:
         raise ValueError("Expected finite JSON data") from exc
-    error = next(_validator.iter_errors(report), None)
+    validator = (_aiohttp_validator if isinstance(report, dict) and report.get("schema_version") == "1.1.1"
+                 else _validator)
+    error = next(validator.iter_errors(report), None)
     if error:
         raise ValueError(f"Contract violation at {error.json_path} ({error.validator})")
     domain = canonical_domain(report["domain"])

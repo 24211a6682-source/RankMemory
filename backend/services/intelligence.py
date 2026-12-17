@@ -71,7 +71,7 @@ class Producer:
 
     async def health(self):
         info = await self.request("/health")
-        if info.get("status") != "ok" or info.get("schema_version") != "1.1.0":
+        if info.get("status") != "ok" or info.get("schema_version") not in ("1.1.0", "1.1.1"):
             raise Failure(503, "incompatible_producer")
         return info
 
@@ -82,13 +82,14 @@ class Producer:
                     **options.model_dump())
         try:
             async with asyncio.timeout(seconds):
-                await self.health()
+                info = await self.health()
                 report = await self.request("/api/v1/audit", body, seconds)
         except TimeoutError:
             raise Failure(504, "audit_timeout") from None
         try:
             check = await asyncio.to_thread(validate_analysis, report)
-            if (check.domain != domain or report["target_url"] not in (target, target + "/")
+            if (report["schema_version"] != info["schema_version"]
+                    or check.domain != domain or report["target_url"] not in (target, target + "/")
                     or report["crawl_summary"]["pages_crawled"] > options.max_pages
                     or not any(200 <= p["status_code"] < 300 for p in report["pages"])
                     or not any(s["status"] == "success" for s in report["data_sources"])
@@ -127,7 +128,9 @@ class HttpProducer(Producer):
 
     def __init__(self, origin: str, token: str):
         try:
-            if origin != "https://" + url_domain(origin) or not token or not token.isprintable():
+            local = origin == "http://127.0.0.1:8001" and os.getenv("RM_DEV_LOOPBACK") == "1"
+            if ((not local and origin != "https://" + url_domain(origin))
+                    or not token or not token.isprintable()):
                 raise ValueError
         except ValueError:
             raise Failure(503, "producer_configuration") from None
@@ -170,7 +173,8 @@ def verify_crawl(report):
     if not any(p["url"].rstrip("/") == report["target_url"].rstrip("/")
                and 200 <= p["status_code"] < 300 for p in report["pages"]):
         raise Failure(502, "missing_root_page")
-    if report["crawl_summary"]["fetch_engine"] != "requests+bs4":
+    expected = "aiohttp+bs4" if report["schema_version"] == "1.1.1" else "requests+bs4"
+    if report["crawl_summary"]["fetch_engine"] != expected:
         raise Failure(502, "unexpected_fetch_engine")
 
 

@@ -1,0 +1,5 @@
+-r ../backend/requirements.txt
+beautifulsoup4==4.15.0
+soupsieve==4.1.5
+protego==0.7.0
+certifi==2026.11.20
