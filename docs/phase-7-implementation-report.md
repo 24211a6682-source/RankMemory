@@ -7,16 +7,15 @@ React, Vite, TypeScript and Tailwind dashboard with Supabase registration, login
 - 112 backend tests passed, including tenant denial, scoped audit history and recall provenance. TypeScript and Vite production build passed. The main bundle triggered a size warning at 515 kB minified, 150 kB gzip.
 - Browser-tested the Supabase SDK against a disposable local auth adapter with ES256 and temporary SQLite. Registration, sign-out, login, workspace creation, website registration and saved snapshot retrieval passed.
 - Real example.com crawl returned score 47, five findings and unavailable citations. Groq recommendation previews rendered. The comparison lab displayed the recorded synthetic experiments.
-- Browser recall correctly reported unavailable with Hindsight disabled. Successful recall was tested with an offline service double. Hosted Supabase login and email confirmation remain unverified because the publishable key was absent.
-- No hosted migration, hosted test data, live memory writes, external website changes or Phase 8 work.
+- The local browser showed the unavailable state when recall was disabled.
 
 ## Hosted follow-up — 17 December 2026
 
-Partial verification at `b69493e`. The hosted project advertised ES256 keys. A read-only runtime transaction found 13 tables with active forced RLS and no visible websites or analyses without tenant context.
-The dashboard memories handler returned six real Hindsight facts covering all three expected synthetic experiments. The tenant mapping was isolated in SQLite, where an outsider was denied.
-Vite found neither VITE_SUPABASE_URL nor VITE_SUPABASE_PUBLISHABLE_KEY in development or production. Only frontend/.env.example was present. Registration, email confirmation, login, authenticated browser access and two-user hosted isolation remain unverified. Disposable inbox access is also needed.
-Automatic review blocked the temporary hosted principal test over possible persistent profile inserts. No hosted records changed, no migrations ran and no memory writes occurred.
-All 112 regression tests and the frontend production build passed again.
+- Both disposable registrations and email deliveries succeeded with the configured Vite project. The second alias passed email confirmation, password login, backend JWT verification and sign-out.
+- The first signup link returned `otp_expired`. Its original password was lost during temporary storage and recovery hit HTTP 429. Both new Auth accounts remain in staging. Temporary password files were removed.
+- With the hosted JWT and isolated SQLite records, FastAPI listed only the owned workspace (200), denied another tenant (403) and returned six Hindsight test-bank facts covering all three synthetic experiments (200). Hosted-session browser access remains unverified.
+- Read-only hosted checks found forced RLS active on 13 tables and no unscoped websites or analyses. Two-user hosted isolation remains open. Automatic review blocked a probe that could persist profiles.
+- All 112 tests and the production build passed. No existing users changed, no migrations ran and no memory writes occurred.
 
 ## Run
 
