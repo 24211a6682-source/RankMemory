@@ -167,12 +167,47 @@ export type PlanActionItem = {
     affected_url: string;
     priority: string;
     model: string;
+    history?: string;
     advice: string;
     rationale: string;
+    experiments?: { kind: string; id: string; page: string; origin: string }[];
     change: ChangePreview;
   };
   approval: ApprovalRecord | null;
   execution: ExecutionRecord | null;
+};
+export type OutcomeMetrics = {
+  seo_score?: number | null;
+  average_search_position?: number | null;
+  organic_clicks?: number | null;
+  citation_rate?: number | null;
+};
+export type OutcomeRecord = {
+  outcome_id: string;
+  experiment_id: string;
+  execution_id: string;
+  actor_id: string;
+  classification: "improved" | "degraded" | "unchanged" | "inconclusive";
+  hindsight_outcome: "positive" | "negative" | "neutral" | "inconclusive";
+  implemented_at: string;
+  evaluated_at: string;
+  metrics_before: OutcomeMetrics;
+  metrics_after: OutcomeMetrics;
+  evidence: string;
+  source: string;
+  data_mode: "synthetic" | "live";
+  measurement_verified: boolean;
+  causality_verified: boolean;
+  document_id: string;
+  created_at: string;
+  outbox: {
+    outbox_id: string;
+    status: "pending" | "leased" | "retry" | "sent" | "dead";
+    attempts: number;
+    available_at: string;
+    error_code: string | null;
+    receipt: { bank_id?: string; document_id?: string; retained_at?: string } | null;
+  } | null;
 };
 export type ExecutionHistory = {
   executions: ExecutionRecord[];
@@ -212,6 +247,10 @@ const messages: Record<string, string> = {
   change_not_executable: "This advisory finding has no reversible isolated-test operation.",
   execution_not_rollbackable: "Only applied executions can be rolled back.",
   proof_ref_required: "Enter a non-empty ownership or test-sandbox proof reference.",
+  outcome_already_recorded: "An outcome has already been recorded for this experiment.",
+  execution_not_measurable: "Only applied or rolled-back executions can record outcomes.",
+  evaluation_precedes_execution: "Evaluation timestamp cannot be earlier than execution.",
+  invalid_outcome: "Check metric ranges and ensure evidence and source are filled.",
 };
 export async function api<T>(path: string, body?: object): Promise<T> {
   const headers = new Headers();

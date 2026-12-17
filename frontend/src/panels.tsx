@@ -20,6 +20,8 @@ import {
   date,
   type AuthorityState,
   type ExecutionHistory,
+  type OutcomeMetrics,
+  type OutcomeRecord,
   type PlanActionItem,
   type Score,
   type HistoryItem,
@@ -208,6 +210,7 @@ export function Recommendations({
 }) {
   const cache = useQueryClient();
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [historyMode, setHistoryMode] = useState<"none" | "hindsight">("hindsight");
   const plans = useQuery({
     queryKey: [sitePath, "plans"],
     queryFn: () => api<PlanActionItem[]>(sitePath + "/plans"),
@@ -223,7 +226,7 @@ export function Recommendations({
     ]);
   };
   const createPlan = useMutation({
-    mutationFn: () => api(path + "/plans", { history: "none" }),
+    mutationFn: () => api(path + "/plans", { history: historyMode }),
     onSuccess: refresh,
   });
   const decide = useMutation({
@@ -266,14 +269,26 @@ export function Recommendations({
           </p>
         </div>
         {analyst && (
-          <button
-            className="primary"
-            disabled={createPlan.isPending || !score.issues.length}
-            onClick={() => createPlan.mutate()}
-          >
-            <Sparkles />
-            {createPlan.isPending ? "Creating plan…" : "Create action plan"}
-          </button>
+          <div className="flex flex-wrap gap-2 items-center">
+            <select
+              aria-label="Memory mode"
+              value={historyMode}
+              onChange={(e) =>
+                setHistoryMode(e.target.value as "none" | "hindsight")
+              }
+            >
+              <option value="hindsight">With Hindsight memory</option>
+              <option value="none">Without memory</option>
+            </select>
+            <button
+              className="primary"
+              disabled={createPlan.isPending || !score.issues.length}
+              onClick={() => createPlan.mutate()}
+            >
+              <Sparkles />
+              {createPlan.isPending ? "Creating plan…" : "Create action plan"}
+            </button>
+          </div>
         )}
       </div>
       {!analyst && <Note>Analyst access required to generate plans.</Note>}
@@ -329,6 +344,14 @@ export function Recommendations({
               </div>
             </div>
             <p>{p.advice}</p>
+            {!!p.experiments?.length && (
+              <small className="block">
+                Recalled Hindsight history:{" "}
+                {p.experiments
+                  .map((ex) => `${ex.id} (${ex.origin})`)
+                  .join(", ")}
+              </small>
+            )}
             <small className="block">
               {p.rationale} · Hash:{" "}
               <code title={item.change_hash || ""}>
@@ -427,6 +450,13 @@ export function Executions({
   const cache = useQueryClient();
   const [proof, setProof] = useState("isolated-test-sandbox");
   const [rbReason, setRbReason] = useState("");
+  const [measuringId, setMeasuringId] = useState("");
+  const [beforeScore, setBeforeScore] = useState("");
+  const [afterScore, setAfterScore] = useState("");
+  const [beforePos, setBeforePos] = useState("");
+  const [afterPos, setAfterPos] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [source, setSource] = useState("isolated-test-measurement");
   const authority = useQuery({
     queryKey: [sitePath, "authority"],
     queryFn: () => api<AuthorityState>(sitePath + "/authority"),
@@ -435,11 +465,16 @@ export function Executions({
     queryKey: [sitePath, "executions"],
     queryFn: () => api<ExecutionHistory>(sitePath + "/executions"),
   });
+  const outcomes = useQuery({
+    queryKey: [sitePath, "outcomes"],
+    queryFn: () => api<OutcomeRecord[]>(sitePath + "/outcomes"),
+  });
   const refresh = async () => {
     await Promise.all([
       cache.invalidateQueries({ queryKey: [sitePath, "authority"] }),
       cache.invalidateQueries({ queryKey: [sitePath, "executions"] }),
       cache.invalidateQueries({ queryKey: [sitePath, "plans"] }),
+      cache.invalidateQueries({ queryKey: [sitePath, "outcomes"] }),
     ]);
   };
   const setAuth = useMutation({
@@ -458,10 +493,45 @@ export function Executions({
       }),
     onSuccess: refresh,
   });
+  const recordOutcome = useMutation({
+    mutationFn: (executionId: string) => {
+      const num = (v: string) => (v.trim() === "" ? null : Number(v));
+      const metrics_before: OutcomeMetrics = {
+        seo_score: num(beforeScore),
+        average_search_position: num(beforePos),
+      };
+      const metrics_after: OutcomeMetrics = {
+        seo_score: num(afterScore),
+        average_search_position: num(afterPos),
+      };
+      return api(sitePath + "/executions/" + executionId + "/outcomes", {
+        metrics_before,
+        metrics_after,
+        evidence,
+        source,
+      });
+    },
+    onSuccess: async () => {
+      setMeasuringId("");
+      setEvidence("");
+      await refresh();
+    },
+  });
+  const syncOutbox = useMutation({
+    mutationFn: () => api(sitePath + "/outcomes/sync", {}),
+    onSuccess: refresh,
+  });
   const owner = role === "owner";
   const error =
-    authority.error || history.error || setAuth.error || rollback.error;
-  if (authority.isLoading || history.isLoading) return <Busy />;
+    authority.error ||
+    history.error ||
+    outcomes.error ||
+    setAuth.error ||
+    rollback.error ||
+    recordOutcome.error ||
+    syncOutbox.error;
+  if (authority.isLoading || history.isLoading || outcomes.isLoading)
+    return <Busy />;
   return (
     <>
       {error && <Note error>{error.message}</Note>}
@@ -557,6 +627,76 @@ export function Executions({
               {e.rolled_back_at && (
                 <small>Rolled back on {date(e.rolled_back_at)}</small>
               )}
+              {manage &&
+                !outcomes.data?.some(
+                  (o) => o.execution_id === e.execution_id,
+                ) && (
+                  <div className="mt-2">
+                    <button
+                      className="secondary"
+                      onClick={() =>
+                        setMeasuringId(
+                          measuringId === e.execution_id ? "" : e.execution_id,
+                        )
+                      }
+                    >
+                      Record isolated test outcome
+                    </button>
+                    {measuringId === e.execution_id && (
+                      <div className="mt-3 grid gap-2">
+                        <small>
+                          Isolated test observation only (synthetic provenance;
+                          leave blank if unavailable).
+                        </small>
+                        <div className="diff">
+                          <input
+                            aria-label="Before SEO score"
+                            placeholder="Before SEO score (0-100)"
+                            value={beforeScore}
+                            onChange={(ev) => setBeforeScore(ev.target.value)}
+                          />
+                          <input
+                            aria-label="After SEO score"
+                            placeholder="After SEO score (0-100)"
+                            value={afterScore}
+                            onChange={(ev) => setAfterScore(ev.target.value)}
+                          />
+                          <input
+                            aria-label="Before search position"
+                            placeholder="Before avg position (>=1)"
+                            value={beforePos}
+                            onChange={(ev) => setBeforePos(ev.target.value)}
+                          />
+                          <input
+                            aria-label="After search position"
+                            placeholder="After avg position (>=1)"
+                            value={afterPos}
+                            onChange={(ev) => setAfterPos(ev.target.value)}
+                          />
+                        </div>
+                        <input
+                          aria-label="Measurement source"
+                          placeholder="Source"
+                          value={source}
+                          onChange={(ev) => setSource(ev.target.value)}
+                        />
+                        <input
+                          aria-label="Outcome evidence"
+                          placeholder="Observed evidence note"
+                          value={evidence}
+                          onChange={(ev) => setEvidence(ev.target.value)}
+                        />
+                        <button
+                          className="primary"
+                          disabled={recordOutcome.isPending || !evidence.trim()}
+                          onClick={() => recordOutcome.mutate(e.execution_id)}
+                        >
+                          Save &amp; queue for Hindsight
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               {manage && e.status === "applied" && (
                 <div className="mt-2 flex flex-wrap gap-2 items-center">
                   <input
@@ -604,6 +744,75 @@ export function Executions({
           ))}
         </section>
       </div>
+
+      <section className="card mt-5">
+        <div className="sectionhead flex-wrap">
+          <div>
+            <h2>
+              <Database />
+              Outcomes &amp; Hindsight feedback loop
+            </h2>
+            <p>
+              Before/after isolated test observations, classification, and
+              outbox sync status
+            </p>
+          </div>
+          {manage && (
+            <button
+              className="primary"
+              disabled={syncOutbox.isPending}
+              onClick={() => syncOutbox.mutate()}
+            >
+              {syncOutbox.isPending ? "Syncing…" : "Sync to Hindsight"}
+            </button>
+          )}
+        </div>
+        {!outcomes.data?.length && (
+          <Note>No experiment outcomes recorded yet.</Note>
+        )}
+        {outcomes.data?.map((o) => (
+          <div className="event" key={o.outcome_id}>
+            <div className="sectionhead flex-wrap">
+              <strong>
+                {o.classification.toUpperCase()} ({o.hindsight_outcome}) ·{" "}
+                {o.data_mode}
+              </strong>
+              <span className="badge">
+                Outbox: {o.outbox?.status || "unknown"} (attempts{" "}
+                {o.outbox?.attempts ?? 0})
+              </span>
+            </div>
+            <small>
+              Implemented {date(o.implemented_at)} · Evaluated{" "}
+              {date(o.evaluated_at)} · Source: {o.source}
+            </small>
+            <p>{o.evidence}</p>
+            <div className="diff">
+              <div>
+                <small>Before metrics</small>
+                <p>
+                  <code>{JSON.stringify(o.metrics_before)}</code>
+                </p>
+              </div>
+              <div>
+                <small>After metrics</small>
+                <p>
+                  <code>{JSON.stringify(o.metrics_after)}</code>
+                </p>
+              </div>
+            </div>
+            {o.outbox?.error_code && (
+              <small>Last sync error: {o.outbox.error_code}</small>
+            )}
+            {o.outbox?.receipt?.bank_id && (
+              <small>
+                Retained to test bank <code>{o.outbox.receipt.bank_id}</code> ·
+                Doc <code>{o.document_id.slice(0, 16)}…</code>
+              </small>
+            )}
+          </div>
+        ))}
+      </section>
     </>
   );
 }

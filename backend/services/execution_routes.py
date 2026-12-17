@@ -1,5 +1,6 @@
 """Authenticated Phase 9 routes for plans, immutable approvals, authority and controlled execution."""
 import asyncio
+from datetime import datetime
 import os
 from typing import Literal
 from uuid import UUID
@@ -7,9 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
+from schemas.outcome import Metrics
 from services import grounded, preview
 from services.intelligence import Failure
+from services.outcomes import recall_site_outcomes
 from state import execution_store as store
+from state import outcome_store
 from state.dependencies import application
 from state.service import Application
 
@@ -38,6 +42,15 @@ class ExecuteInput(StrictInput):
 
 class RollbackInput(StrictInput):
     reason: str = Field(default="", max_length=300)
+
+
+class OutcomeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    metrics_before: Metrics
+    metrics_after: Metrics
+    evidence: str = Field(min_length=1, max_length=1000)
+    source: str = Field(min_length=1, max_length=200)
+    evaluated_at: datetime | None = None
 
 
 @router.get("/authority")
@@ -73,7 +86,12 @@ async def create_plan(
 ):
     snapshot = await asyncio.to_thread(preview.load, client, workspace_id, website_id, audit_id, allow_real=True)
     mode = os.getenv("RM_PREVIEW_MODE", "mock")
-    if snapshot["adapter"] == "real":
+    if options.history == "hindsight":
+        scope = await asyncio.to_thread(client.memory_scope, workspace_id, website_id, test=True)
+        candidates = await asyncio.to_thread(outcome_store.stored_optimization_outcomes, client, workspace_id, website_id)
+        recalled = await asyncio.to_thread(recall_site_outcomes, scope, candidates)
+        plan = preview.generate(snapshot, audit_id, "hindsight", recalled)
+    elif snapshot["adapter"] == "real":
         if options.history != "none":
             raise Failure(409, "real_audit_requires_groq_without_history")
         if mode == "groq":
@@ -86,8 +104,6 @@ async def create_plan(
         scope = await asyncio.to_thread(client.memory_scope, workspace_id, website_id, test=True)
         plan = await grounded.run(snapshot, audit_id, scope, options.history)
     elif mode == "mock":
-        if options.history == "hindsight":
-            raise Failure(422, "wrong_history_mode")
         records = preview.history_for(snapshot["report"]) if options.history != "none" else ()
         plan = preview.generate(snapshot, audit_id, options.history, records)
     else:
@@ -136,3 +152,40 @@ def rollback(
 @router.get("/executions")
 def executions(workspace_id: UUID, website_id: UUID, client: Application = Depends(application)):
     return store.execution_history(client, workspace_id, website_id)
+
+
+@router.post("/executions/{execution_id}/outcomes", status_code=201)
+def record_outcome(
+    workspace_id: UUID,
+    website_id: UUID,
+    execution_id: UUID,
+    body: OutcomeInput,
+    client: Application = Depends(application),
+):
+    return outcome_store.record_outcome(
+        client,
+        workspace_id,
+        website_id,
+        execution_id,
+        metrics_before=body.metrics_before,
+        metrics_after=body.metrics_after,
+        evidence=body.evidence,
+        source=body.source,
+        evaluated_at=body.evaluated_at,
+    )
+
+
+@router.get("/outcomes")
+def outcomes(workspace_id: UUID, website_id: UUID, client: Application = Depends(application)):
+    return outcome_store.list_outcomes(client, workspace_id, website_id)
+
+
+@router.post("/outcomes/sync")
+async def sync_outcomes(workspace_id: UUID, website_id: UUID, client: Application = Depends(application)):
+    processed = []
+    for _ in range(10):
+        res = await asyncio.to_thread(outcome_store.sync_outcome_outbox, client, workspace_id, website_id)
+        if res["processed"] == 0:
+            break
+        processed.append(res["outcome"])
+    return {"processed": len(processed), "outcomes": processed}

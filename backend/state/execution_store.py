@@ -8,7 +8,7 @@ from sqlalchemy import select
 from services.execution import IsolatedTestAdapter, build_change_preview, canonical_change_hash
 from services.intelligence import Failure
 from state.models import (
-    Activity, Analysis, Approval, Authority, Execution, Experiment, Issue, Recommendation, Workspace,
+    Activity, Analysis, Approval, Authority, Execution, Experiment, Issue, Outcome, Recommendation, Workspace,
 )
 from state.service import ANALYZE, Application, MANAGE, READ, utc
 
@@ -439,7 +439,7 @@ def execution_history(app: Application, workspace: UUID, site: UUID) -> dict:
             )
         ]
         resource_ids = {site}
-        for model in (Analysis, Recommendation, Approval, Execution):
+        for model in (Analysis, Recommendation, Approval, Execution, Outcome):
             resource_ids.update(
                 repo.db.scalars(select(model.id).filter_by(workspace_id=workspace, website_id=site))
             )

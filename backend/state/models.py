@@ -175,6 +175,7 @@ class Execution(SiteEntity):
         lineage("recommendations", "recommendation_id"),
         lineage("approvals", "approval_id"),
         lineage("experiments", "experiment_id"),
+        parent_key(),
         Unique("approval_id"),
         Unique("workspace_id", "website_id", "idempotency_key"),
         Check("connector IN ('isolated_test') AND environment IN ('test')"),
@@ -251,3 +252,60 @@ class Activity(Entity):
     event: Mapped[str]
     resource_id: Mapped[UUID]
     __table_args__ = (Index("activity_history", "workspace_id", "created_at"),)
+
+
+class Outcome(SiteEntity):
+    __tablename__ = "outcomes"
+    experiment_id: Mapped[UUID]
+    execution_id: Mapped[UUID]
+    actor_id: Mapped[UUID] = col(FK("profiles.id"))
+    classification: Mapped[str] = col(String(16))
+    hindsight_outcome: Mapped[str] = col(String(16))
+    implemented_at: Mapped[datetime] = col(DateTime(timezone=True))
+    evaluated_at: Mapped[datetime] = col(DateTime(timezone=True))
+    metrics_before: Mapped[dict] = col(JSON)
+    metrics_after: Mapped[dict] = col(JSON)
+    evidence: Mapped[str] = col(String(1000))
+    source: Mapped[str] = col(String(200))
+    data_mode: Mapped[str] = col(String(16))
+    measurement_verified: Mapped[bool] = col(Boolean, default=False)
+    causality_verified: Mapped[bool] = col(Boolean, default=False)
+    document_id: Mapped[str] = col(String(64))
+    __table_args__ = (
+        lineage("experiments", "experiment_id"),
+        lineage("executions", "execution_id"),
+        parent_key(),
+        Unique("experiment_id"),
+        Check("classification IN ('improved','degraded','unchanged','inconclusive')"),
+        Check("hindsight_outcome IN ('positive','negative','neutral','inconclusive')"),
+        Check("data_mode IN ('synthetic','live')"),
+        Check("evaluated_at >= implemented_at"),
+        Check("length(trim(evidence)) > 0 AND length(trim(source)) > 0 AND length(document_id) = 64"),
+        Check("NOT measurement_verified AND NOT causality_verified"),
+        Index("outcome_history", "workspace_id", "website_id", "evaluated_at"),
+    )
+
+
+class OutcomeOutbox(SiteEntity):
+    __tablename__ = "outcome_outbox"
+    environment: Mapped[str] = col(String(16))
+    outcome_id: Mapped[UUID]
+    idempotency_key: Mapped[str] = col(String(128))
+    status: Mapped[str] = col(String(16), default="pending")
+    attempts: Mapped[int] = col(Integer, default=0)
+    available_at: Mapped[datetime] = col(DateTime(timezone=True), server_default=func.now())
+    lease: Mapped[UUID | None]
+    error_code: Mapped[str | None] = col(String(64))
+    receipt: Mapped[dict | None] = col(JSON)
+    __table_args__ = (
+        Link(["workspace_id", "website_id", "environment"],
+             ["banks.workspace_id", "banks.website_id", "banks.environment"]),
+        lineage("outcomes", "outcome_id"),
+        Unique("outcome_id"),
+        Unique("workspace_id", "website_id", "idempotency_key"),
+        Check("environment IN ('test','live')"),
+        Check("status IN ('pending','leased','retry','sent','dead') AND attempts >= 0"),
+        Check("(status='leased') = (lease IS NOT NULL)"),
+        Check("length(trim(idempotency_key)) > 0"),
+        Index("outcome_outbox_due", "workspace_id", "status", "available_at"),
+    )
