@@ -130,7 +130,7 @@ class Recommendation(SiteEntity):
     change_hash: Mapped[str | None] = col(String(64))
     proposal: Mapped[dict] = col(JSON)
     status: Mapped[str] = col(default="proposed")
-    __table_args__ = (lineage("issues", "issue_id"), parent_key(),
+    __table_args__ = (lineage("issues", "issue_id"), lineage("analyses", "analysis_id"), parent_key(),
                       Check("status IN ('proposed','approved','rejected','expired')"),
                       Index("recommendation_issue", "workspace_id", "website_id", "issue_id"))
 

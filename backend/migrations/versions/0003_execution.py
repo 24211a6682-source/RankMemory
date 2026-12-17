@@ -22,6 +22,12 @@ def upgrade():
         batch.add_column(sa.Column("analysis_id", sa.Uuid(), nullable=True))
         batch.add_column(sa.Column("plan_id", sa.Uuid(), nullable=True))
         batch.add_column(sa.Column("change_hash", sa.String(length=64), nullable=True))
+        batch.create_foreign_key(
+            "fk_recommendations_analysis",
+            "analyses",
+            ["workspace_id", "website_id", "analysis_id"],
+            ["workspace_id", "website_id", "id"],
+        )
 
     op.create_table(
         "approvals",
@@ -107,10 +113,12 @@ def upgrade():
         op.execute(f"CREATE POLICY scoped_read ON {table} FOR SELECT TO rankmemory_app USING ({ACCESS})")
 
     op.execute("GRANT INSERT ON recommendations TO rankmemory_app")
-    op.execute(f"CREATE POLICY scoped_insert ON recommendations FOR INSERT TO rankmemory_app WITH CHECK ({ACCESS} AND {ANALYST})")
+    op.execute(f"CREATE POLICY scoped_insert ON recommendations FOR INSERT TO rankmemory_app "
+               f"WITH CHECK ({ACCESS} AND {ANALYST} AND status='proposed')")
     op.execute("GRANT UPDATE (status, updated_at) ON recommendations TO rankmemory_app")
     op.execute(f"CREATE POLICY manage_recommendations ON recommendations FOR UPDATE TO rankmemory_app "
-               f"USING ({ACCESS} AND {ANALYST}) WITH CHECK ({ACCESS} AND {ANALYST})")
+               f"USING ({ACCESS} AND {ANALYST}) "
+               f"WITH CHECK ({ACCESS} AND ({ADMIN} OR ({ANALYST} AND status='expired')))")
 
     # Approvals are strictly append-only (no UPDATE or DELETE grants).
     op.execute("GRANT INSERT ON approvals TO rankmemory_app")
@@ -136,7 +144,7 @@ def upgrade():
                "ON authorities TO rankmemory_app")
     op.execute(f"CREATE POLICY owner_authority ON authorities FOR UPDATE TO rankmemory_app "
                f"USING ({ACCESS} AND {OWNER}) WITH CHECK ({ACCESS} AND {OWNER} AND "
-               f"(status != 'authorized' OR granted_by={ACTOR}))")
+               f"(status='revoked' OR (status='authorized' AND granted_by={ACTOR})))")
 
 
 def downgrade():
@@ -163,6 +171,7 @@ def downgrade():
     op.drop_index("approval_recommendation", table_name="approvals")
     op.drop_table("approvals")
     with op.batch_alter_table("recommendations") as batch:
+        batch.drop_constraint("fk_recommendations_analysis", type_="foreignkey")
         batch.drop_column("change_hash")
         batch.drop_column("plan_id")
         batch.drop_column("analysis_id")
