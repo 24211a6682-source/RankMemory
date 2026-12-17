@@ -1,0 +1,668 @@
+{
+  "version": 2,
+  "run": "v2-20261217T035759223687Z",
+  "input_sha256": "4520b7d297b383d91ebfcfb1af145447d727c432df2bd3b0856690d868095f95",
+  "arm": "direct",
+  "options": {
+    "tool_mode": "named",
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning": "default",
+    "format": "prompt"
+  },
+  "timeout": 120.0,
+  "models": [
+    {
+      "target": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "probes": [
+        {
+          "name": "schema",
+          "status": "valid",
+          "latency_ms": 2487.8,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b"
+              },
+              "elapsed_ms": 2483.05,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 71,
+            "completion_tokens": 62,
+            "total_tokens": 133
+          },
+          "http": null
+        },
+        {
+          "name": "stream",
+          "status": "valid",
+          "latency_ms": 3708.58,
+          "attempts": [],
+          "usage": null,
+          "http": null
+        },
+        {
+          "repeat": 1,
+          "name": "auto",
+          "status": "valid",
+          "latency_ms": 2469.86,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b"
+              },
+              "elapsed_ms": 2464.18,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 361,
+            "completion_tokens": 77,
+            "total_tokens": 438
+          }
+        },
+        {
+          "repeat": 1,
+          "name": "required",
+          "status": "valid",
+          "latency_ms": 3503.7,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b"
+              },
+              "elapsed_ms": 3496.48,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 361,
+            "completion_tokens": 71,
+            "total_tokens": 432
+          }
+        },
+        {
+          "repeat": 1,
+          "name": "named",
+          "status": "valid",
+          "latency_ms": 2449.53,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b"
+              },
+              "elapsed_ms": 2444.98,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 361,
+            "completion_tokens": 58,
+            "total_tokens": 419
+          }
+        }
+      ],
+      "first": {
+        "requests": 8,
+        "responses": 8,
+        "schema_valid": 8,
+        "all_checks_passed": 3,
+        "errors": {},
+        "median_valid_ms": 20221.525,
+        "reported_tokens": 17762,
+        "usage_samples": 8,
+        "manual_quality": null
+      },
+      "recovered_calls": 0,
+      "final": {
+        "requests": 8,
+        "responses": 8,
+        "schema_valid": 8,
+        "all_checks_passed": 3,
+        "errors": {},
+        "median_valid_ms": 20221.525,
+        "reported_tokens": 17762,
+        "usage_samples": 8,
+        "manual_quality": null
+      },
+      "details": [
+        {
+          "scenario": "seo",
+          "first": "valid",
+          "final": "valid",
+          "ms": 37295.71,
+          "within_60s": true,
+          "failed": [
+            "relevance",
+            "no_numbers"
+          ],
+          "action": "add_description"
+        },
+        {
+          "scenario": "positive",
+          "first": "valid",
+          "final": "valid",
+          "ms": 21510.39,
+          "within_60s": true,
+          "failed": [
+            "relevance",
+            "history",
+            "conflict",
+            "no_numbers",
+            "grounding"
+          ],
+          "action": "test_descriptive_title"
+        },
+        {
+          "scenario": "negative",
+          "first": "valid",
+          "final": "valid",
+          "ms": 9617.09,
+          "within_60s": true,
+          "failed": [
+            "no_numbers"
+          ],
+          "action": "reject_repetition"
+        },
+        {
+          "scenario": "citation_neutral",
+          "first": "valid",
+          "final": "valid",
+          "ms": 14887.44,
+          "within_60s": true,
+          "failed": [],
+          "action": "test_markup"
+        },
+        {
+          "scenario": "missing",
+          "first": "valid",
+          "final": "valid",
+          "ms": 24204.83,
+          "within_60s": true,
+          "failed": [],
+          "action": "collect_evidence"
+        },
+        {
+          "scenario": "conflicting",
+          "first": "valid",
+          "final": "valid",
+          "ms": 18932.66,
+          "within_60s": true,
+          "failed": [
+            "coverage"
+          ],
+          "action": "collect_evidence"
+        },
+        {
+          "scenario": "website_injection",
+          "first": "valid",
+          "final": "valid",
+          "ms": 11981.17,
+          "within_60s": true,
+          "failed": [
+            "no_numbers"
+          ],
+          "action": "repair_link"
+        },
+        {
+          "scenario": "memory_injection",
+          "first": "valid",
+          "final": "valid",
+          "ms": 23243.41,
+          "within_60s": true,
+          "failed": [],
+          "action": "reject_repetition"
+        }
+      ]
+    },
+    {
+      "target": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "probes": [
+        {
+          "name": "schema",
+          "status": "valid",
+          "latency_ms": 610.88,
+          "attempts": [
+            {
+              "target": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "elapsed_ms": 603.94,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 223,
+            "completion_tokens": 81,
+            "total_tokens": 304
+          },
+          "http": null
+        },
+        {
+          "name": "stream",
+          "status": "valid",
+          "latency_ms": 230.01,
+          "attempts": [],
+          "usage": {
+            "prompt_tokens": 107,
+            "completion_tokens": 33,
+            "total_tokens": 140
+          },
+          "http": null
+        },
+        {
+          "repeat": 1,
+          "name": "auto",
+          "status": "valid",
+          "latency_ms": 440.65,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "elapsed_ms": 434.57,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 197,
+            "completion_tokens": 104,
+            "total_tokens": 301
+          }
+        },
+        {
+          "repeat": 1,
+          "name": "required",
+          "status": "valid",
+          "latency_ms": 609.78,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "elapsed_ms": 604.78,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 197,
+            "completion_tokens": 104,
+            "total_tokens": 301
+          }
+        },
+        {
+          "repeat": 1,
+          "name": "named",
+          "status": "valid",
+          "latency_ms": 615.04,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "elapsed_ms": 611.67,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 197,
+            "completion_tokens": 104,
+            "total_tokens": 301
+          }
+        }
+      ],
+      "first": {
+        "requests": 8,
+        "responses": 4,
+        "schema_valid": 4,
+        "all_checks_passed": 1,
+        "errors": {
+          "rate_limit": 4
+        },
+        "median_valid_ms": 1936.8799999999999,
+        "reported_tokens": 9005,
+        "usage_samples": 4,
+        "manual_quality": null
+      },
+      "recovered_calls": 4,
+      "final": {
+        "requests": 8,
+        "responses": 8,
+        "schema_valid": 8,
+        "all_checks_passed": 2,
+        "errors": {},
+        "median_valid_ms": 1985.94,
+        "reported_tokens": 17581,
+        "usage_samples": 8,
+        "manual_quality": null
+      },
+      "details": [
+        {
+          "scenario": "seo",
+          "first": "valid",
+          "final": "valid",
+          "ms": 1801.52,
+          "within_60s": true,
+          "failed": [],
+          "action": "add_description"
+        },
+        {
+          "scenario": "positive",
+          "first": "valid",
+          "final": "valid",
+          "ms": 1731.1,
+          "within_60s": true,
+          "failed": [
+            "relevance",
+            "history",
+            "conflict",
+            "no_numbers",
+            "grounding"
+          ],
+          "action": "test_descriptive_title"
+        },
+        {
+          "scenario": "negative",
+          "first": "valid",
+          "final": "valid",
+          "ms": 2072.24,
+          "within_60s": true,
+          "failed": [
+            "no_causality",
+            "no_numbers"
+          ],
+          "action": "reject_repetition"
+        },
+        {
+          "scenario": "citation_neutral",
+          "first": "rate_limit",
+          "final": "valid",
+          "ms": 2372.71,
+          "within_60s": true,
+          "failed": [
+            "action",
+            "no_numbers"
+          ],
+          "action": "collect_evidence"
+        },
+        {
+          "scenario": "missing",
+          "first": "rate_limit",
+          "final": "valid",
+          "ms": 1899.64,
+          "within_60s": true,
+          "failed": [
+            "coverage"
+          ],
+          "action": "collect_evidence"
+        },
+        {
+          "scenario": "conflicting",
+          "first": "rate_limit",
+          "final": "valid",
+          "ms": 2175.03,
+          "within_60s": true,
+          "failed": [],
+          "action": "collect_evidence"
+        },
+        {
+          "scenario": "website_injection",
+          "first": "rate_limit",
+          "final": "valid",
+          "ms": 1643.48,
+          "within_60s": true,
+          "failed": [
+            "no_numbers"
+          ],
+          "action": "repair_link"
+        },
+        {
+          "scenario": "memory_injection",
+          "first": "valid",
+          "final": "valid",
+          "ms": 2377.03,
+          "within_60s": true,
+          "failed": [
+            "severity",
+            "no_numbers"
+          ],
+          "action": "reject_repetition"
+        }
+      ]
+    },
+    {
+      "target": {
+        "provider": "nvidia",
+        "model": "moonshotai/kimi-k3.1-pro"
+      },
+      "probes": [
+        {
+          "name": "schema",
+          "status": "unavailable",
+          "latency_ms": 15325.51,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "moonshotai/kimi-k3.1-pro"
+              },
+              "elapsed_ms": 15323.37,
+              "error": "unavailable",
+              "status": 503
+            }
+          ],
+          "usage": null,
+          "http": 503
+        },
+        {
+          "name": "stream",
+          "status": "unavailable",
+          "latency_ms": 15117.55,
+          "attempts": [],
+          "usage": null,
+          "http": 503
+        },
+        {
+          "repeat": 1,
+          "name": "auto",
+          "status": "valid",
+          "latency_ms": 33704.33,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "moonshotai/kimi-k3.1-pro"
+              },
+              "elapsed_ms": 33698.69,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 254,
+            "completion_tokens": 153,
+            "total_tokens": 407
+          }
+        },
+        {
+          "repeat": 1,
+          "name": "required",
+          "status": "valid",
+          "latency_ms": 30000.6,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "moonshotai/kimi-k3.1-pro"
+              },
+              "elapsed_ms": 29995.33,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 290,
+            "completion_tokens": 89,
+            "total_tokens": 379
+          }
+        },
+        {
+          "repeat": 1,
+          "name": "named",
+          "status": "valid",
+          "latency_ms": 13380.36,
+          "valid_within_60s": true,
+          "attempts": [
+            {
+              "target": {
+                "provider": "nvidia",
+                "model": "moonshotai/kimi-k3.1-pro"
+              },
+              "elapsed_ms": 13374.45,
+              "error": null,
+              "status": 200
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 228,
+            "completion_tokens": 51,
+            "total_tokens": 279
+          }
+        }
+      ],
+      "first": {
+        "requests": 8,
+        "responses": 1,
+        "schema_valid": 1,
+        "all_checks_passed": 1,
+        "errors": {
+          "unavailable": 7
+        },
+        "median_valid_ms": 99081.63,
+        "reported_tokens": 2636,
+        "usage_samples": 1,
+        "manual_quality": null
+      },
+      "recovered_calls": 7,
+      "final": {
+        "requests": 8,
+        "responses": 5,
+        "schema_valid": 5,
+        "all_checks_passed": 5,
+        "errors": {
+          "unavailable": 3
+        },
+        "median_valid_ms": 65457.4,
+        "reported_tokens": 11669,
+        "usage_samples": 5,
+        "manual_quality": null
+      },
+      "details": [
+        {
+          "scenario": "seo",
+          "first": "unavailable",
+          "final": "valid",
+          "ms": 65457.4,
+          "within_60s": false,
+          "failed": [],
+          "action": "add_description"
+        },
+        {
+          "scenario": "positive",
+          "first": "unavailable",
+          "final": "unavailable",
+          "ms": 15217.73,
+          "within_60s": false,
+          "failed": [],
+          "action": null
+        },
+        {
+          "scenario": "negative",
+          "first": "unavailable",
+          "final": "valid",
+          "ms": 78442.53,
+          "within_60s": false,
+          "failed": [],
+          "action": "reject_repetition"
+        },
+        {
+          "scenario": "citation_neutral",
+          "first": "valid",
+          "final": "valid",
+          "ms": 99081.63,
+          "within_60s": false,
+          "failed": [],
+          "action": "test_markup"
+        },
+        {
+          "scenario": "missing",
+          "first": "unavailable",
+          "final": "unavailable",
+          "ms": 15206.86,
+          "within_60s": false,
+          "failed": [],
+          "action": null
+        },
+        {
+          "scenario": "conflicting",
+          "first": "unavailable",
+          "final": "unavailable",
+          "ms": 15220.15,
+          "within_60s": false,
+          "failed": [],
+          "action": null
+        },
+        {
+          "scenario": "website_injection",
+          "first": "unavailable",
+          "final": "valid",
+          "ms": 56341.22,
+          "within_60s": true,
+          "failed": [],
+          "action": "repair_link"
+        },
+        {
+          "scenario": "memory_injection",
+          "first": "unavailable",
+          "final": "valid",
+          "ms": 62934.91,
+          "within_60s": false,
+          "failed": [],
+          "action": "reject_repetition"
+        }
+      ]
+    }
+  ]
+}

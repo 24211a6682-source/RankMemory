@@ -68,7 +68,7 @@ class Transport:
         if self.session is None:
             self.session = aiohttp.ClientSession(
                 trust_env=False, cookie_jar=aiohttp.DummyCookieJar(),
-                timeout=aiohttp.ClientTimeout(total=self.settings.timeout)
+                timeout=aiohttp.ClientTimeout(total=self.settings.timeout, sock_connect=10)
             )
         catalog = payload is None
         url = BASE[provider] + ("/models" if catalog else "/chat/completions")
@@ -77,9 +77,13 @@ class Transport:
                 "GET" if catalog else "POST", url, json=payload, allow_redirects=False,
                 headers={"Authorization": f"Bearer {key}"},
             ) as response:
+                if response.status == 400:
+                    raise Failure(classify_rejection(await response.content.read(16384)), 400)
                 check_status(response.status, response.headers.get("Retry-After"))
                 yield response
                 return
+        except aiohttp.ConnectionTimeoutError:
+            error = Failure("connect_timeout")
         except (asyncio.TimeoutError, TimeoutError):
             error = Failure("timeout")
         except aiohttp.ClientSSLError:
@@ -119,3 +123,17 @@ class Transport:
                     raise Failure("malformed_stream")
                 yield obj
         raise Failure("incomplete_stream")
+
+
+def classify_rejection(raw: bytes) -> str:
+    """Never persist provider messages or failed generations."""
+    try:
+        error = decode(raw).get("error", {})
+        if error.get("code") == "tool_use_failed" or "failed_generation" in error:
+            return "tool_generation_failed"
+        for param in ("tool_choice", "tools", "response_format", "temperature", "max_tokens"):
+            if error.get("param") == param:
+                return "rejected_" + param
+    except (Failure, AttributeError, TypeError):
+        pass
+    return "request_rejected"

@@ -75,8 +75,12 @@ def payload(target: Target, system: str, data: dict, options: Options,
     if schema is not None:
         spec = contract(schema)
         if tool:
-            body["tools"] = [{"type": "function", "function": {"name": tool, "parameters": spec}}]
-            body["tool_choice"] = {"type": "function", "function": {"name": tool}}
+            function = {"name": tool, "parameters": spec}
+            if tool == "lookup_issue":
+                function["description"] = "Look up an audit issue by its exact issue_id. Copy the ID unchanged."
+            body["tools"] = [{"type": "function", "function": function}]
+            body["tool_choice"] = ({"type": "function", "function": {"name": tool}}
+                                   if options.tool_mode == "named" else options.tool_mode)
         elif options.format == "schema":
             body["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": "rankmemory_response", "strict": True, "schema": spec}}
@@ -107,6 +111,8 @@ def parse(response: dict, target: Target, schema: Schema | None, tool: str | Non
         if message.get("refusal"):
             raise Failure("refusal")
         if tool:
+            if message.get("content") and message["content"].strip():
+                raise Failure("unexpected_tool_text")
             call, = message["tool_calls"]
             function = call["function"]
             if (call["type"] != "function" or function["name"] != tool

@@ -18,10 +18,11 @@ class Failure(Exception):
 
     @property
     def transient(self) -> bool:
-        return self.code in {"rate_limit", "timeout", "network", "unavailable"}
+        return self.code in {"rate_limit", "timeout", "connect_timeout", "network", "unavailable"}
 
 
 class Options(ConfigModel):
+    tool_mode: Literal["named", "auto", "required"] = "named"
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int = Field(default=2048, ge=1, le=131072)
     reasoning: Literal["default", "off", "on", "low", "medium", "high"] = "default"
