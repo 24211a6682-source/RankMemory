@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Building2,
   ShieldCheck,
+  PlayCircle,
 } from "lucide-react";
 import {
   auth,
@@ -36,7 +37,7 @@ import {
   type HistoryItem,
   type Score,
 } from "./api";
-import { Overview, Recommendations, Timeline, Lab } from "./panels";
+import { Overview, Recommendations, Executions, Timeline, Lab } from "./panels";
 import { Busy, Note } from "./status";
 import "./style.css";
 
@@ -171,6 +172,7 @@ function Login() {
 const nav = [
   ["Overview", LayoutDashboard],
   ["Recommendations", Lightbulb],
+  ["Executions", PlayCircle],
   ["Memory timeline", BrainCircuit],
   ["Comparison lab", FlaskConical],
 ] as const;
@@ -337,7 +339,7 @@ function Shell({ session }: { session: Session }) {
           </span>
         </header>
         <div className="page">
-          {tab === 3 ? (
+          {tab === 4 ? (
             <Lab />
           ) : error ? (
             <Note error>
@@ -529,6 +531,12 @@ function Site({
       ) : history.isLoading ? (
         <Busy />
       ) : tab === 2 ? (
+        <Executions
+          sitePath={path}
+          role={sites.role}
+          manage={["admin", "owner"].includes(sites.role)}
+        />
+      ) : tab === 3 ? (
         <Timeline
           path={path}
           items={history.data || []}
@@ -550,9 +558,11 @@ function Site({
       ) : tab === 1 ? (
         <Recommendations
           key={item}
+          sitePath={path}
           path={item}
           score={score.data}
           analyst={analyst}
+          manage={["admin", "owner"].includes(sites.role)}
           mode={sites.preview_mode}
         />
       ) : (

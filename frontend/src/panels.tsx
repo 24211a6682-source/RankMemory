@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   FileText,
@@ -9,14 +9,21 @@ import {
   Database,
   Sparkles,
   History,
+  Check,
+  X,
+  Play,
+  RotateCcw,
+  ShieldCheck,
 } from "lucide-react";
 import {
   api,
   date,
+  type AuthorityState,
+  type ExecutionHistory,
+  type PlanActionItem,
   type Score,
   type HistoryItem,
   type Memory,
-  type Plan,
   type Run,
 } from "./api";
 import { Note, Busy } from "./status";
@@ -185,88 +192,419 @@ export function Overview({
 }
 
 export function Recommendations({
+  sitePath,
   path,
   score,
   analyst,
+  manage,
   mode,
 }: {
+  sitePath: string;
   path: string;
   score: Score;
   analyst: boolean;
+  manage: boolean;
   mode: string;
 }) {
-  const plan = useMutation({
-    mutationFn: async () => {
-      const p = await api<Plan>(path + "/recommendations", { history: "none" });
-      if (
-        p.audit_id !== score.audit_id ||
-        p.digest !== score.digest ||
-        p.actions.some(
-          (a) =>
-            !score.issues.some(
-              (i) =>
-                i.issue_id === a.finding.id &&
-                i.affected_url === a.finding.page,
-            ),
-        )
-      )
-        throw Error("Snapshot or evidence mismatch.");
-      return p;
-    },
+  const cache = useQueryClient();
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const plans = useQuery({
+    queryKey: [sitePath, "plans"],
+    queryFn: () => api<PlanActionItem[]>(sitePath + "/plans"),
   });
+  const authority = useQuery({
+    queryKey: [sitePath, "authority"],
+    queryFn: () => api<AuthorityState>(sitePath + "/authority"),
+  });
+  const refresh = async () => {
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: [sitePath, "plans"] }),
+      cache.invalidateQueries({ queryKey: [sitePath, "executions"] }),
+    ]);
+  };
+  const createPlan = useMutation({
+    mutationFn: () => api(path + "/plans", { history: "none" }),
+    onSuccess: refresh,
+  });
+  const decide = useMutation({
+    mutationFn: (args: {
+      id: string;
+      decision: "approved" | "rejected";
+      change_hash: string;
+      reason: string;
+    }) =>
+      api(sitePath + "/recommendations/" + args.id + "/decisions", {
+        decision: args.decision,
+        change_hash: args.change_hash,
+        reason: args.reason,
+      }),
+    onSuccess: refresh,
+  });
+  const execute = useMutation({
+    mutationFn: (approvalId: string) =>
+      api(sitePath + "/approvals/" + approvalId + "/executions", {
+        idempotency_key: "ui-" + approvalId.replaceAll("-", "").slice(0, 20),
+      }),
+    onSuccess: refresh,
+  });
+  const current = (plans.data || []).filter(
+    (p) => p.analysis_id === score.audit_id && p.status !== "expired",
+  );
+  const items = current.length
+    ? current
+    : (plans.data || []).filter((p) => p.status !== "expired");
+  const error =
+    createPlan.error || decide.error || execute.error || plans.error;
   return (
     <section>
       <div className="card sectionhead flex-wrap">
         <div>
-          <h2>Recommendation preview</h2>
+          <h2>Action plans &amp; approvals</h2>
           <p>
-            Read only · {mode === "groq" ? "Groq" : "Local rules"} · Audit
-            evidence only
+            Isolated test adapter · {mode === "groq" ? "Groq" : "Local rules"} ·
+            Canonical hash verification
           </p>
         </div>
         {analyst && (
           <button
             className="primary"
-            disabled={plan.isPending || !score.issues.length}
-            onClick={() => plan.mutate()}
+            disabled={createPlan.isPending || !score.issues.length}
+            onClick={() => createPlan.mutate()}
           >
             <Sparkles />
-            {plan.isPending ? "Generating…" : "Generate recommendations"}
+            {createPlan.isPending ? "Creating plan…" : "Create action plan"}
           </button>
         )}
       </div>
-      {!analyst && <Note>Analyst access required.</Note>}
-      {!score.issues.length && <Note>No findings to review.</Note>}
-      {plan.error && <Note error>{plan.error.message}</Note>}
-      {plan.data?.actions.map((a) => {
-        const issue = score.issues.find(
-          (i) =>
-            i.issue_id === a.finding.id && i.affected_url === a.finding.page,
-        )!;
+      {!analyst && <Note>Analyst access required to generate plans.</Note>}
+      {!manage && (
+        <Note>
+          Admin or owner role required to approve, reject, or execute actions.
+        </Note>
+      )}
+      {manage && authority.data && !authority.data.can_execute && (
+        <Note>
+          Execution disabled: owner must authorize the isolated test adapter on
+          the Executions tab before applying approved changes.
+        </Note>
+      )}
+      {!score.issues.length && !items.length && (
+        <Note>No findings to review.</Note>
+      )}
+      {error && <Note error>{error.message}</Note>}
+      {plans.isLoading && <Busy />}
+      {items.map((item) => {
+        const p = item.proposal;
+        const change = p.change;
+        const busy = decide.isPending || execute.isPending;
         return (
-          <section className="card mt-4" key={a.action_id}>
-            <div className="flex items-center gap-3">
-              <span className={"pill " + a.priority}>{a.priority}</span>
-              <h2>{issue.title}</h2>
+          <section className="card mt-4" key={item.recommendation_id}>
+            <div className="sectionhead flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className={"pill " + p.priority}>{p.priority}</span>
+                <h2>{p.issue_title}</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="badge">
+                  {item.execution ? item.execution.status : item.status}
+                </span>
+              </div>
             </div>
             <p>
-              {a.finding.page} · {plan.data.model}
+              {p.affected_url} · {p.model} ·{" "}
+              <code>{change.operation}</code>
             </p>
             <div className="diff">
               <div>
-                <small>Observed</small>
-                <p>{issue.evidence}</p>
+                <small>Before</small>
+                <p>
+                  <code>{change.before_html}</code>
+                </p>
               </div>
               <div>
-                <small>Proposed action</small>
-                <p>{a.advice}</p>
+                <small>After preview</small>
+                <p>
+                  <code>{change.after_html}</code>
+                </p>
               </div>
             </div>
-            <small>{a.rationale}</small>
+            <p>{p.advice}</p>
+            <small className="block">
+              {p.rationale} · Hash:{" "}
+              <code title={item.change_hash || ""}>
+                {item.change_hash?.slice(0, 16)}…
+              </code>
+            </small>
+            {item.approval && (
+              <Note>
+                {item.approval.decision.toUpperCase()} on{" "}
+                {date(item.approval.created_at)}
+                {item.approval.reason ? ` · "${item.approval.reason}"` : ""}
+              </Note>
+            )}
+            {manage && item.status === "proposed" && item.change_hash && (
+              <div className="mt-4 flex flex-wrap gap-2 items-center">
+                <input
+                  className="max-w-xs"
+                  aria-label="Decision note"
+                  placeholder="Optional review note"
+                  maxLength={500}
+                  value={reasons[item.recommendation_id] || ""}
+                  onChange={(e) =>
+                    setReasons({
+                      ...reasons,
+                      [item.recommendation_id]: e.target.value,
+                    })
+                  }
+                />
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    decide.mutate({
+                      id: item.recommendation_id,
+                      decision: "approved",
+                      change_hash: item.change_hash!,
+                      reason: reasons[item.recommendation_id] || "",
+                    })
+                  }
+                >
+                  <Check />
+                  Approve
+                </button>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    decide.mutate({
+                      id: item.recommendation_id,
+                      decision: "rejected",
+                      change_hash: item.change_hash!,
+                      reason: reasons[item.recommendation_id] || "",
+                    })
+                  }
+                >
+                  <X />
+                  Reject
+                </button>
+              </div>
+            )}
+            {manage &&
+              item.status === "approved" &&
+              item.approval &&
+              !item.execution && (
+                <div className="mt-4 flex flex-wrap gap-3 items-center">
+                  <button
+                    className="primary"
+                    disabled={
+                      busy || !change.reversible || !authority.data?.can_execute
+                    }
+                    onClick={() => execute.mutate(item.approval!.approval_id)}
+                  >
+                    <Play />
+                    {change.reversible
+                      ? "Execute (isolated test)"
+                      : "Advisory only"}
+                  </button>
+                </div>
+              )}
           </section>
         );
       })}
     </section>
+  );
+}
+
+export function Executions({
+  sitePath,
+  role,
+  manage,
+}: {
+  sitePath: string;
+  role: string;
+  manage: boolean;
+}) {
+  const cache = useQueryClient();
+  const [proof, setProof] = useState("isolated-test-sandbox");
+  const [rbReason, setRbReason] = useState("");
+  const authority = useQuery({
+    queryKey: [sitePath, "authority"],
+    queryFn: () => api<AuthorityState>(sitePath + "/authority"),
+  });
+  const history = useQuery({
+    queryKey: [sitePath, "executions"],
+    queryFn: () => api<ExecutionHistory>(sitePath + "/executions"),
+  });
+  const refresh = async () => {
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: [sitePath, "authority"] }),
+      cache.invalidateQueries({ queryKey: [sitePath, "executions"] }),
+      cache.invalidateQueries({ queryKey: [sitePath, "plans"] }),
+    ]);
+  };
+  const setAuth = useMutation({
+    mutationFn: (status: "authorized" | "revoked") =>
+      api<AuthorityState>(sitePath + "/authority", {
+        status,
+        proof_ref: status === "authorized" ? proof : null,
+        ttl_hours: 24,
+      }),
+    onSuccess: refresh,
+  });
+  const rollback = useMutation({
+    mutationFn: (executionId: string) =>
+      api(sitePath + "/executions/" + executionId + "/rollback", {
+        reason: rbReason,
+      }),
+    onSuccess: refresh,
+  });
+  const owner = role === "owner";
+  const error =
+    authority.error || history.error || setAuth.error || rollback.error;
+  if (authority.isLoading || history.isLoading) return <Busy />;
+  return (
+    <>
+      {error && <Note error>{error.message}</Note>}
+      <section className="card">
+        <div className="sectionhead flex-wrap">
+          <div>
+            <h2>
+              <ShieldCheck />
+              Ownership &amp; execution authority
+            </h2>
+            <p>
+              Isolated test adapter only — never modifies live websites.
+              Status:{" "}
+              <strong>{authority.data?.status || "public"}</strong>
+              {authority.data?.expires_at
+                ? ` · Expires ${date(authority.data.expires_at)}`
+                : ""}
+            </p>
+          </div>
+          <span className="badge">
+            {authority.data?.can_execute ? "Execution enabled" : "Blocked"}
+          </span>
+        </div>
+        {authority.data?.proof_ref && (
+          <p>
+            Proof ref: <code>{authority.data.proof_ref}</code>
+          </p>
+        )}
+        {owner ? (
+          <div className="mt-4 flex flex-wrap gap-2 items-center">
+            <input
+              className="max-w-xs"
+              aria-label="Ownership or test sandbox proof"
+              value={proof}
+              onChange={(e) => setProof(e.target.value)}
+              maxLength={200}
+            />
+            <button
+              className="primary"
+              disabled={setAuth.isPending || !proof.trim()}
+              onClick={() => setAuth.mutate("authorized")}
+            >
+              Authorize isolated test
+            </button>
+            {authority.data?.status === "authorized" && (
+              <button
+                className="secondary"
+                disabled={setAuth.isPending}
+                onClick={() => setAuth.mutate("revoked")}
+              >
+                Revoke authority
+              </button>
+            )}
+          </div>
+        ) : (
+          <Note>Only the workspace owner can authorize or revoke site execution.</Note>
+        )}
+      </section>
+
+      <div className="columns mt-5">
+        <section className="card">
+          <h2>Execution history</h2>
+          <p>Controlled isolated-test changes with idempotency and rollback</p>
+          {!history.data?.executions.length && (
+            <Note>No executions recorded for this website yet.</Note>
+          )}
+          {history.data?.executions.map((e) => (
+            <div className="event" key={e.execution_id}>
+              <div className="sectionhead">
+                <strong>
+                  {e.connector} · {e.status}
+                </strong>
+                <small>{date(e.created_at)}</small>
+              </div>
+              <small>
+                Key: <code>{e.idempotency_key}</code> · Hash:{" "}
+                <code>{e.change_hash.slice(0, 16)}…</code>
+              </small>
+              <div className="diff">
+                <div>
+                  <small>Before state</small>
+                  <p>
+                    <code>{JSON.stringify(e.before_state)}</code>
+                  </p>
+                </div>
+                <div>
+                  <small>After state</small>
+                  <p>
+                    <code>{JSON.stringify(e.after_state)}</code>
+                  </p>
+                </div>
+              </div>
+              {e.rolled_back_at && (
+                <small>Rolled back on {date(e.rolled_back_at)}</small>
+              )}
+              {manage && e.status === "applied" && (
+                <div className="mt-2 flex flex-wrap gap-2 items-center">
+                  <input
+                    className="max-w-xs"
+                    aria-label="Rollback reason"
+                    placeholder="Rollback reason (optional)"
+                    maxLength={300}
+                    value={rbReason}
+                    onChange={(r) => setRbReason(r.target.value)}
+                  />
+                  <button
+                    className="secondary"
+                    disabled={
+                      rollback.isPending || !authority.data?.can_execute
+                    }
+                    onClick={() => rollback.mutate(e.execution_id)}
+                  >
+                    <RotateCcw />
+                    Rollback
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+
+        <section className="card">
+          <h2>
+            <History />
+            Immutable audit trail
+          </h2>
+          <p>Approvals, rejections, authority and execution events</p>
+          {!history.data?.audit_trail.length && (
+            <Note>No audit events recorded.</Note>
+          )}
+          {history.data?.audit_trail.map((ev) => (
+            <div className="event" key={ev.id}>
+              <small>{date(ev.created_at)}</small>
+              <strong>{ev.event}</strong>
+              <small>
+                Actor <code>{ev.actor_id.slice(0, 8)}</code> · Resource{" "}
+                <code>{ev.resource_id.slice(0, 8)}</code>
+              </small>
+            </div>
+          ))}
+        </section>
+      </div>
+    </>
   );
 }
 

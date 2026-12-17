@@ -10,13 +10,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
-from services import grounded, preview
+from services import execution_routes, grounded, preview
 from services.dashboard import router
 from state.dependencies import application
 from state.service import Application, Conflict
 
 app = FastAPI()
 app.include_router(router)
+app.include_router(execution_routes.router)
 ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
 
 

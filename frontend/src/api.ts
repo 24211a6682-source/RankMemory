@@ -102,6 +102,89 @@ export type Run = {
     decisions?: Decision[];
   }[];
 };
+export type AuthorityState = {
+  status: string;
+  proof_ref: string | null;
+  verified_at: string | null;
+  expires_at: string | null;
+  granted_by: string | null;
+  can_execute: boolean;
+  adapter: string;
+};
+export type ChangePreview = {
+  connector: string;
+  operation: string;
+  target_url: string;
+  selector: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  before_html: string;
+  after_html: string;
+  reversible: boolean;
+  rules_version: string;
+};
+export type ApprovalRecord = {
+  approval_id: string;
+  recommendation_id: string;
+  actor_id: string;
+  decision: "approved" | "rejected";
+  change_hash: string;
+  reason: string;
+  expires_at: string | null;
+  created_at: string;
+};
+export type ExecutionRecord = {
+  execution_id: string;
+  recommendation_id: string;
+  approval_id: string;
+  experiment_id: string;
+  actor_id: string;
+  idempotency_key: string;
+  connector: string;
+  environment: string;
+  change_hash: string;
+  status: "applied" | "failed" | "rolled_back";
+  before_state: Record<string, unknown>;
+  after_state: Record<string, unknown>;
+  receipt: Record<string, unknown>;
+  rolled_back_by: string | null;
+  rolled_back_at: string | null;
+  rollback_receipt: Record<string, unknown> | null;
+  created_at: string;
+  replayed?: boolean;
+};
+export type PlanActionItem = {
+  recommendation_id: string;
+  plan_id: string | null;
+  analysis_id: string | null;
+  issue_id: string;
+  status: "proposed" | "approved" | "rejected" | "expired";
+  change_hash: string | null;
+  created_at: string;
+  proposal: {
+    issue_id: string;
+    issue_title: string;
+    affected_url: string;
+    priority: string;
+    model: string;
+    advice: string;
+    rationale: string;
+    change: ChangePreview;
+  };
+  approval: ApprovalRecord | null;
+  execution: ExecutionRecord | null;
+};
+export type ExecutionHistory = {
+  executions: ExecutionRecord[];
+  approvals: ApprovalRecord[];
+  audit_trail: {
+    id: string;
+    event: string;
+    actor_id: string;
+    resource_id: string;
+    created_at: string;
+  }[];
+};
 
 const messages: Record<string, string> = {
   target_not_approved: "This domain is outside the approved crawl scope.",
@@ -116,6 +199,19 @@ const messages: Record<string, string> = {
     "Real audit previews require Groq mode.",
   producer_configuration: "The analyzer is not configured.",
   https_origin_required: "Enter an HTTPS origin without a path, port or query.",
+  execution_not_authorized:
+    "Website ownership proof and owner execution authorization are required before applying or rolling back changes.",
+  change_hash_mismatch:
+    "The change hash no longer matches the stored preview. Refresh and review again.",
+  recommendation_expired: "This recommendation expired when a newer plan was created.",
+  decision_already_recorded: "An immutable approval or rejection has already been recorded.",
+  approval_already_consumed: "This approval was already executed.",
+  approval_expired: "This approval expired. Generate a new action plan to review again.",
+  approval_rejected: "Rejected recommendations cannot be executed.",
+  idempotency_conflict: "This idempotency key was already used for another approval.",
+  change_not_executable: "This advisory finding has no reversible isolated-test operation.",
+  execution_not_rollbackable: "Only applied executions can be rolled back.",
+  proof_ref_required: "Enter a non-empty ownership or test-sandbox proof reference.",
 };
 export async function api<T>(path: string, body?: object): Promise<T> {
   const headers = new Headers();

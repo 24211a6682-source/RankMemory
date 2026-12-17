@@ -125,11 +125,64 @@ class Issue(SiteEntity):
 class Recommendation(SiteEntity):
     __tablename__ = "recommendations"
     issue_id: Mapped[UUID]
+    analysis_id: Mapped[UUID | None]
+    plan_id: Mapped[UUID | None]
+    change_hash: Mapped[str | None] = col(String(64))
     proposal: Mapped[dict] = col(JSON)
     status: Mapped[str] = col(default="proposed")
     __table_args__ = (lineage("issues", "issue_id"), parent_key(),
                       Check("status IN ('proposed','approved','rejected','expired')"),
                       Index("recommendation_issue", "workspace_id", "website_id", "issue_id"))
+
+
+class Approval(SiteEntity):
+    __tablename__ = "approvals"
+    recommendation_id: Mapped[UUID]
+    actor_id: Mapped[UUID] = col(FK("profiles.id"))
+    decision: Mapped[str] = col(String(16))
+    change_hash: Mapped[str] = col(String(64))
+    reason: Mapped[str] = col(String(500), default="")
+    expires_at: Mapped[datetime | None] = col(DateTime(timezone=True))
+    __table_args__ = (
+        lineage("recommendations", "recommendation_id"),
+        parent_key(),
+        Check("decision IN ('approved','rejected')"),
+        Check("length(change_hash) = 64"),
+        Check("decision != 'approved' OR expires_at IS NOT NULL"),
+        Index("approval_recommendation", "workspace_id", "website_id", "recommendation_id"),
+    )
+
+
+class Execution(SiteEntity):
+    __tablename__ = "executions"
+    recommendation_id: Mapped[UUID]
+    approval_id: Mapped[UUID]
+    experiment_id: Mapped[UUID]
+    actor_id: Mapped[UUID] = col(FK("profiles.id"))
+    idempotency_key: Mapped[str] = col(String(128))
+    connector: Mapped[str] = col(String(32))
+    environment: Mapped[str] = col(String(16))
+    change_hash: Mapped[str] = col(String(64))
+    status: Mapped[str] = col(String(16))
+    before_state: Mapped[dict] = col(JSON)
+    after_state: Mapped[dict] = col(JSON)
+    receipt: Mapped[dict] = col(JSON)
+    rolled_back_by: Mapped[UUID | None] = col(FK("profiles.id"))
+    rolled_back_at: Mapped[datetime | None] = col(DateTime(timezone=True))
+    rollback_receipt: Mapped[dict | None] = col(JSON)
+    error_code: Mapped[str | None] = col(String(64))
+    __table_args__ = (
+        lineage("recommendations", "recommendation_id"),
+        lineage("approvals", "approval_id"),
+        lineage("experiments", "experiment_id"),
+        Unique("approval_id"),
+        Unique("workspace_id", "website_id", "idempotency_key"),
+        Check("connector IN ('isolated_test') AND environment IN ('test')"),
+        Check("status IN ('applied','failed','rolled_back')"),
+        Check("length(change_hash) = 64 AND length(trim(idempotency_key)) > 0"),
+        Check("(status = 'rolled_back') = (rolled_back_at IS NOT NULL AND rolled_back_by IS NOT NULL)"),
+        Index("execution_history", "workspace_id", "website_id", "created_at"),
+    )
 
 
 class Experiment(SiteEntity):
