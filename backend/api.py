@@ -1,0 +1,68 @@
+"""Run from backend with uvicorn api:app."""
+import asyncio
+from uuid import UUID
+
+from fastapi import Depends, FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from services.intelligence import Failure, Options, Producer, configured
+from state.dependencies import application
+from state.service import Application, Conflict
+
+app = FastAPI()
+ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
+
+
+@app.exception_handler(Failure)
+async def producer_error(request, exc):
+    return JSONResponse({"error_code": exc.code}, status_code=exc.status)
+
+
+@app.exception_handler(PermissionError)
+@app.exception_handler(Conflict)
+@app.exception_handler(RequestValidationError)
+@app.exception_handler(SQLAlchemyError)
+async def safe_error(request, exc):
+    status, code = {
+        PermissionError: (403, "access_denied"),
+        Conflict: (409, "analysis_conflict"),
+        RequestValidationError: (422, "invalid_request"),
+    }.get(type(exc), (503, "storage_unavailable"))
+    return JSONResponse({"error_code": code}, status_code=status)
+
+
+def scorecard(client, workspace, site, key):
+    snapshot = client.audit_snapshot(workspace, site, key)
+    report = snapshot.pop("report")
+    seo = report["on_page_seo"]
+    citations = report["ai_citation_analysis"] or {"status": "unavailable"}
+    return dict(
+        **snapshot, audit_id=key, environment="test", analysis_id=report["analysis_id"],
+        schema_version=report["schema_version"], target_url=report["target_url"],
+        domain=report["domain"], analyzed_at=report["analyzed_at"], data_mode=report["data_mode"],
+        pages_crawled=report["crawl_summary"]["pages_crawled"], seo_score=seo["seo_score"],
+        issues=[{k: issue[k] for k in ("issue_id", "affected_url", "severity", "title")}
+                for issue in seo["issues"]],
+        citations={k: citations.get(k) for k in ("status", "engine_used", "queries_tested_count",
+                                                 "domain_cited_count", "brand_mentioned_count",
+                                                 "citation_rate")},
+        sources=[{k: source[k] for k in ("module", "provider", "origin", "status")}
+                 for source in report["data_sources"]],
+    )
+
+
+@app.post(ROOT)
+async def audit(workspace_id: UUID, website_id: UUID, options: Options = Options(),
+                client: Application = Depends(application), producer: Producer = Depends(configured)):
+    domain = await asyncio.to_thread(client.audit_target, workspace_id, website_id)
+    report = await producer.audit(domain, options)
+    key = await asyncio.to_thread(client.ingest, workspace_id, website_id, report, adapter=producer.mode)
+    return await asyncio.to_thread(scorecard, client, workspace_id, website_id, key)
+
+
+@app.get(ROOT + "/{audit_id}")
+def read_audit(workspace_id: UUID, website_id: UUID, audit_id: UUID,
+               client: Application = Depends(application)):
+    return scorecard(client, workspace_id, website_id, audit_id)

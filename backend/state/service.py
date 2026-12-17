@@ -16,6 +16,7 @@ from services.memory_router import MemoryScope
 from state.database import bind
 from state.models import Analysis, Authority, Bank, Issue, Member, Outbox, Profile, Website, Workspace
 from state.repository import Repository
+from state.models import Activity
 
 MANAGE = {"owner", "admin"}
 ANALYZE = MANAGE | {"analyst"}
@@ -146,8 +147,15 @@ class Application:
                     or not utc(auth.verified_at) <= datetime.now(UTC) < utc(auth.expires_at)):
                 raise PermissionError("Active ownership proof and authorization required")
 
-    def ingest(self, workspace: UUID, site: UUID, report: dict, *, trusted_live: bool = False) -> UUID:
+    def audit_target(self, workspace: UUID, site: UUID) -> str:
+        with self._scope(workspace, ANALYZE) as repo:
+            return repo.site(site).domain
+
+    def ingest(self, workspace: UUID, site: UUID, report: dict, *, trusted_live: bool = False,
+               adapter: str | None = None) -> UUID:
         """trusted_live is an internal producer capability. Never bind it from request data."""
+        if adapter is not None and (adapter not in ("mock", "real") or trusted_live):
+            raise ValueError("Invalid audit adapter")
         with self._scope(workspace, ANALYZE) as repo:
             website = repo.site(site)
             check = validate_analysis(report)
@@ -179,8 +187,23 @@ class Application:
                 repo.db.add(Issue(**identity, analysis_id=row.id, code=issue["issue_id"],
                                   page=issue["affected_url"], detail=issue))
             repo.db.add(Outbox(**identity, environment=env, analysis_id=row.id))
-            repo.log("analysis.ingested", row.id)
+            repo.log("analysis.ingested" + (f".{adapter}" if adapter else ""), row.id)
             return row.id
+
+    def audit_snapshot(self, workspace: UUID, site: UUID, key: UUID) -> dict:
+        with self._scope(workspace, READ) as repo:
+            repo.site(site)
+            row = repo.db.scalar(select(Analysis).filter_by(
+                workspace_id=workspace, website_id=site, environment="test", id=key))
+            if not row:
+                raise PermissionError("Access denied")
+            event = repo.db.scalar(select(Activity.event).filter_by(
+                workspace_id=workspace, resource_id=key).where(
+                    Activity.event.in_(("analysis.ingested.mock", "analysis.ingested.real"))))
+            status = repo.db.scalar(select(Outbox.status).filter_by(
+                workspace_id=workspace, website_id=site, environment="test", analysis_id=key))
+            return dict(report=row.report, warnings=row.warnings, sync_status=status,
+                        adapter=event.split(".")[-1] if event else "unknown")
 
     def analysis(self, workspace: UUID, site: UUID, key: UUID) -> dict:
         with self._scope(workspace, READ) as repo:
