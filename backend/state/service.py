@@ -127,6 +127,22 @@ class Application:
             return [(x.id, x.domain) for x in repo.db.scalars(
                 select(Website).filter_by(workspace_id=workspace, active=True).order_by(Website.domain))]
 
+    def role(self, workspace: UUID) -> str:
+        with self._transaction(workspace) as db:
+            return Repository(db, self.actor, workspace).authorize(READ)
+
+    def audit_history(self, workspace: UUID, site: UUID) -> list[dict]:
+        with self._scope(workspace, READ) as repo:
+            repo.site(site)
+            rows = repo.db.execute(select(
+                Analysis.id, Analysis.observed_at, Analysis.audit_score, Analysis.mode,
+                Outbox.status).outerjoin(Outbox, Outbox.analysis_id == Analysis.id).where(
+                    Analysis.workspace_id == workspace, Analysis.website_id == site,
+                    Analysis.environment == "test").order_by(
+                        Analysis.observed_at.desc(), Analysis.id.desc()).limit(50))
+            return [dict(id=k, observed_at=utc(t), score=s, mode=m, sync_status=q)
+                    for k, t, s, m, q in rows]
+
     def memory_scope(self, workspace: UUID, site: UUID, *, test: bool = True) -> MemoryScope:
         with self._scope(workspace, READ) as repo:
             scope = MemoryScope(repo.site(site).domain, test, workspace_id=workspace, website_id=site)

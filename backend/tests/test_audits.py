@@ -61,6 +61,59 @@ class Audits(unittest.IsolatedAsyncioTestCase):
         with Session(self.db) as db:
             return db.scalar(select(func.count()).select_from(model))
 
+    async def test_dashboard_discovery(self):
+        base = "/api/v1/workspaces"
+        await self.call(401, base, "GET", auth=False)
+        spaces = await self.call(200, base, "GET")
+        self.assertEqual(spaces, [{"id": str(self.w), "name": "one"}])
+        created = await self.call(201, base, body={"name": "Studio"})
+        path = base + "/" + created["id"] + "/websites"
+        await self.call(422, path, body={"url": "https://example.com/private"})
+        registered = await self.call(201, path, body={"url": "https://example.com"})
+        result = await self.call(200, path, "GET")
+        self.assertEqual(result["role"], "owner")
+        self.assertEqual(result["sites"], [dict(id=registered["id"], domain="example.com")])
+        self.actor = self.b.actor
+        await self.call(403, path, "GET")
+        await self.call(403, path, body={"url": "https://example.org"})
+
+    async def test_scoped_history(self):
+        score = await self.call(200)
+        self.assertEqual(score["keywords"], sample()["keyword_analysis"]["primary_keywords"])
+        self.assertTrue(score["issues"][0]["evidence"])
+        history = await self.call(200, self.root, "GET")
+        self.assertEqual(history[0]["id"], score["audit_id"])
+        self.assertEqual(history[0]["sync_status"], "pending")
+        self.actor = self.b.actor
+        await self.call(403, self.root, "GET")
+        self.a.set_member(self.w, self.actor, "viewer")
+        self.assertEqual(await self.call(200, self.root, "GET"), history)
+        self.a.set_member(self.w, self.actor, None)
+        await self.call(403, self.root, "GET")
+
+    @patch("services.dashboard.setting", return_value="https://memory.example")
+    @patch("services.dashboard.MemoryService")
+    async def test_memory_provenance(self, service, setting):
+        from schemas.experience import MemoryFact, MemoryRecall
+        path = self.root.removesuffix("audits") + "memories"
+        scope = self.a.memory_scope(self.w, self.site, test=True)
+        read = service.return_value.recall_structured
+        good = MemoryFact(id="one", text="Synthetic outcome", document_id="doc",
+                          metadata=dict(domain=scope.domain, environment="test", data_mode="synthetic",
+                                        memory_type="optimization_outcome", experiment_id="exp-001"))
+        read.return_value = MemoryRecall(bank_id=scope.bank_id, results=(
+            good, good.model_copy(update={"id": "two", "metadata": {}})), source_facts={})
+        items = await self.call(200, path, "GET")
+        self.assertEqual([i["reference"] for i in items], ["exp-001"])
+        service.assert_called_once_with(scope)
+        read.return_value = read.return_value.model_copy(update={"bank_id": "other"})
+        await self.call(403, path, "GET")
+        read.side_effect = OSError("private")
+        self.assertNotIn("private", str(await self.call(503, path, "GET")))
+        self.actor = self.b.actor
+        await self.call(403, path, "GET")
+        self.assertEqual(read.call_count, 3)
+
     async def test_replay_and_read(self):
         result = await self.call(200)
         path = self.root + "/" + result["audit_id"]

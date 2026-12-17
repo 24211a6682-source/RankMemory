@@ -11,10 +11,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
 from services import grounded, preview
+from services.dashboard import router
 from state.dependencies import application
 from state.service import Application, Conflict
 
 app = FastAPI()
+app.include_router(router)
 ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
 
 
@@ -46,12 +48,14 @@ def scorecard(client, workspace, site, key):
         schema_version=report["schema_version"], target_url=report["target_url"],
         domain=report["domain"], analyzed_at=report["analyzed_at"], data_mode=report["data_mode"],
         pages_crawled=report["crawl_summary"]["pages_crawled"], seo_score=seo["seo_score"],
-        issues=[{k: issue[k] for k in ("issue_id", "affected_url", "severity", "title")}
+        keywords=report["keyword_analysis"]["primary_keywords"],
+        metrics=seo["site_metrics"], methodology=seo["score_methodology"]["methodology_version"],
+        issues=[{k: issue[k] for k in ("issue_id", "affected_url", "severity", "title","evidence","extracted_value")}
                 for issue in seo["issues"]],
         citations={k: citations.get(k) for k in ("status", "engine_used", "queries_tested_count",
                                                  "domain_cited_count", "brand_mentioned_count",
                                                  "citation_rate")},
-        sources=[{k: source[k] for k in ("module", "provider", "origin", "status")}
+        sources=[{k: source.get(k) for k in ("module", "provider", "origin", "status","notes")}
                  for source in report["data_sources"]],
     )
 
