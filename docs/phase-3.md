@@ -1,6 +1,6 @@
 # Phase 3 | Persistent application state and identity
 
-17 December 2026. Baseline 27be46c. Backend foundation only. No hosted migration, remote token exchange, Hindsight access, paid inference, crawler, routes, background worker, execution or Phase 4 implementation. See [Member 2's supplementary notes](RankMemory_Member2_Handoff.md) if provided locally. The repository schema and fixtures take precedence.
+17 December 2026. Baseline 27be46c. Backend foundation only. **Phase 3 closed.** See the [final hosted verification report](phase-3-final-verification.md). Phase 4 remains on hold. See [Member 2's supplementary notes](RankMemory_Member2_Handoff.md) if provided locally. The repository schema and fixtures take precedence.
 
 ## Relational model
 
@@ -43,7 +43,7 @@ Future HTTP routes inject Depends(application). A trusted Band adapter can resol
 
 ### PostgreSQL security boundary
 
-Postgres migration 0002 enables and forces RLS on all 13 application tables. Runtime rankmemory_app must be an independent NOSUPERUSER NOBYPASSRLS login with no inherited privileges or ownership. Connections reject a privileged role, schema-create rights or fewer than 13 active forced RLS tables. The migration role is privileged and can bypass RLS. Never use it at runtime. Hosted role status has not been inspected. Runtime only gets selected table/column grants. Activity is append-only for that role. No runtime writes to recommendation, experiment or measurement tables. No direct access through anon, authenticated or service_role grants. Keep the schema off PostgREST's exposed list.
+Postgres migration 0002 enables and forces RLS on all 13 application tables. Runtime rankmemory_app must be an independent NOSUPERUSER NOBYPASSRLS login with no inherited privileges or ownership. Connections reject a privileged role, schema-create rights or fewer than 13 active forced RLS tables. The migration role is privileged and can bypass RLS. Never use it at runtime. The staging runtime role passed the connection checks. Runtime only gets selected table/column grants. Activity is append-only for that role. No runtime writes to recommendation, experiment or measurement tables. No direct access through anon, authenticated or service_role grants. Keep the schema off PostgREST's exposed list.
 
 Policies use transaction-local rm.actor and rm.workspace, set from verified identity and server authorization through bound SQL parameters. No tenant data is visible without context except the actor's own profile and workspace directory with actor set. RLS protects against missed filters. Anyone possessing the backend DB credentials can set these custom settings. Keep them server-only, never expose arbitrary SQL, and enforce membership in application services as well. The local embedded policy tests cannot prove actual hosted grants or network TLS behavior.
 
@@ -119,7 +119,7 @@ $env:NODE_PATH="$env:TEMP\rankmemory-pg-check-27be46c\node_modules"
 .\.venv\Scripts\python.exe -B -m alembic upgrade head --sql | node scripts/check_rls.cjs
 ```
 
-Local evidence includes 66 prior tests plus 12 SQLite service/migration tests and eight JWT/configuration tests using ephemeral keys and mocked key lookup. PGlite executed generated Postgres SQL with simulated Supabase roles, 13 active forced policies, viewer denial, membership revocation, attempted self-promotion, anonymous denial, workspace isolation and outbox leasing. Hosted Supabase, real JWKS, live Psycopg transactions, pooling, concurrent workers, migrations against existing databases and deployment remain unverified.
+Local evidence includes 66 prior tests plus 12 SQLite service/migration tests and eight JWT/configuration tests using ephemeral keys and mocked key lookup. PGlite executed generated Postgres SQL with simulated Supabase roles, 13 active forced policies, viewer denial, membership revocation, attempted self-promotion, anonymous denial, workspace isolation and outbox leasing. Staging verification covered live JWKS, authenticated subjects, pooled Psycopg transactions, isolation and cleanup. The project owner manually confirmed the single `0002_security` row through Supabase SQL Editor. Resolve privileged CLI authentication before future migrations. Persistent Windows time synchronization remains unverified. Concurrent workers, upgrades against existing data and deployment remain outside this evidence.
 
 ## Phase 4 boundary
 

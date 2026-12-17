@@ -1,6 +1,11 @@
 # RankMemory
 
-**Phase 3** adds the transactional state and identity foundation. Read the [setup guide and ER diagram](docs/phase-3.md), [Phase 2.1 results](docs/phase-2.1.md) and [current handoff](RankMemory_Codex_Handoff.md). No hosted database migration has been run.
+**Phase 3** adds the transactional state and identity foundation. Read the [setup guide and ER diagram](docs/phase-3.md), [Phase 2.1 results](docs/phase-2.1.md) and [current handoff](RankMemory_Codex_Handoff.md).
+## Roadmap
+
+- **Phase 3 closed on 17 December 2026.** Hosted authentication, tenant isolation and cleanup passed. The project owner manually confirmed exactly one revision row, `0002_security`, in Supabase SQL Editor. The CLI could not authenticate. See the [final verification report](docs/phase-3-final-verification.md).
+- **Open operations.** Resolve privileged CLI authentication before future migrations. Persistent Windows time synchronization remains unverified.
+- **Phase 4 is on hold.** Work has not started and requires separate approval.
 
 RankMemory includes an offline-tested v1.1.0 analysis boundary, Hindsight integration, NVIDIA and Groq clients, and a controlled evaluation runner. See the [Phase 1 foundation](docs/phase-1.md) and [Phase 2 provider and benchmark guide](docs/phase-2.md). The application server and dashboard are future phases.
 
