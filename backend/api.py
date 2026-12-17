@@ -89,7 +89,13 @@ def real_preview(client, workspace, site, audit, snapshot, arm=None):
 def recommend(workspace_id: UUID, website_id: UUID, audit_id: UUID,
               options: preview.Options = preview.Options(),
               client: Application = Depends(application)) -> preview.RecommendationPlan:
-    snapshot = preview.load(client, workspace_id, website_id, audit_id)
+    snapshot = preview.load(client, workspace_id, website_id, audit_id, allow_real=True)
+    if snapshot["adapter"] == "real":
+        if options.history != "none" or os.getenv("RM_PREVIEW_MODE") != "groq":
+            raise Failure(409, "real_audit_requires_groq_without_history")
+        plan = asyncio.run(grounded.infer(snapshot, audit_id, "none", []))
+        client.audit_snapshot(workspace_id, website_id, audit_id, for_preview=True)
+        return plan
     result = real_preview(client, workspace_id, website_id, audit_id, snapshot, options.history)
     if result:
         return result

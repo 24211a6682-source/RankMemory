@@ -89,7 +89,7 @@ def validated(snapshot, key, arm, records, output, elapsed, origin):
     for index, (issue, choice) in enumerate(zip(issues, output.choices, strict=True)):
         code, page = issue["issue_id"], issue["affected_url"]
         matches = [r for r in records if (r.issue_id, r.affected_url) == (code, page)]
-        if (choice.index != index or choice.action not in (FIXES[code], "defer")
+        if (choice.index != index or choice.action not in (FIXES.get(code), "defer")
                 or choice.experiment != (matches[0].experiment_id if matches else "none")):
             raise Failure(502, "invalid_recommendation")
         rationale = "Based on the recorded page finding alone."
@@ -111,8 +111,13 @@ async def infer(snapshot, key, arm, records, *, capture=None):
     report = snapshot["report"]
     origin = next(s["origin"] for s in report["data_sources"]
                   if s["module"] == "on_page_and_technical_seo" and s["status"] == "success")
-    data = dict(findings=[dict(index=i, issue=row["issue_id"], page=row["affected_url"],
-                               evidence=row["evidence"], fix=FIXES[row["issue_id"]])
+    real = snapshot.get("adapter") == "real"
+    pages = {p["url"]: f"page-{i}" for i, p in enumerate(report["pages"])}
+    data = dict(findings=[dict(index=i, issue=row["issue_id"] if row["issue_id"] in FIXES else "unknown",
+                               page=pages[row["affected_url"]] if real else row["affected_url"],
+                               evidence=row["evidence"] if not real
+                               else "Public page finding; see issue code",
+                               fix=FIXES.get(row["issue_id"], "defer"))
                           for i, row in enumerate(report["on_page_seo"]["issues"])],
                 synthetic_history=[dict(id=r.experiment_id, issue=r.issue_id, page=r.affected_url,
                                         strategy=r.strategy, outcome=r.outcome) for r in records])

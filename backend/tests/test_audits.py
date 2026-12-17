@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -137,6 +138,7 @@ class Audits(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.count(Analysis), 0)
         self.assertEqual(self.count(Outbox), 0)
 
+    @patch.dict("os.environ", RM_AUDIT_TARGET="https://acmecloud.io", RM_PREVIEW_MODE="groq")
     async def test_http_transport(self):
         self.producer = HttpProducer("https://producer.example", "test")
         with patch("services.intelligence.aiohttp.ClientSession") as factory:
@@ -157,9 +159,34 @@ class Audits(unittest.IsolatedAsyncioTestCase):
                 await self.call(expected)
             self.assertEqual(self.count(Analysis), 0)
             request.side_effect = [response(200, health), response(200, audit)]
-            self.assertEqual((await self.call(200))["adapter"], "real")
+            with patch("services.intelligence.datetime") as clock:
+                clock.now.return_value = datetime(2030, 1, 1, tzinfo=UTC)
+                await self.call(502)
+            fresh = sample() | {"analyzed_at": datetime.now(UTC).isoformat()}
+            request.side_effect = [response(200, health), response(200, json.dumps(fresh).encode())]
+            score = await self.call(200)
+            self.assertEqual(score["adapter"], "real")
             self.assertFalse(request.call_args.kwargs["allow_redirects"])
             self.assertEqual(request.call_args.args, ("POST", "https://producer.example/api/v1/audit"))
+        path = self.root + "/" + score["audit_id"] + "/recommendations"
+        from services import grounded
+        with patch("services.grounded.LLMService") as service:
+            generate = service.return_value.__aenter__.return_value.generate
+            generate.return_value.parsed = grounded.Choices(choices=[
+                grounded.Choice(index=i, action="defer", experiment="none") for i in range(5)])
+            await self.call(409, path, body={"history": "direct"})
+            result = await self.call(200, path)
+            self.assertEqual(result["digest"], score["digest"])
+            self.assertEqual(result["selected"], [])
+            self.assertNotIn("acmecloud.io", str(generate.call_args.args[1]))
+            generate.assert_awaited_once()
+
+    @patch.dict("os.environ", RM_AUDIT_TARGET="https://different.example")
+    async def test_unapproved_target(self):
+        self.producer = HttpProducer("https://producer.example", "test")
+        with patch("services.intelligence.aiohttp.ClientSession") as session:
+            await self.call(403)
+            session.assert_not_called()
 
     async def test_atomic_failure(self):
         with patch("state.repository.Repository.log", side_effect=RuntimeError):
