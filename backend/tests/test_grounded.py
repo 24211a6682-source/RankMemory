@@ -11,6 +11,12 @@ from tests.support import sample
 
 
 class GroundedTests(unittest.IsolatedAsyncioTestCase):
+    def test_missing_experiment_is_explicit(self):
+        for invalid in ("", None, "exp-999"):
+            with self.assertRaises(ValueError):
+                g.Choice(index=0, action="description", experiment=invalid)
+        self.assertEqual(g.Choice(index=0, action="description", experiment="none").experiment, "none")
+
     def setUp(self):
         self.scope = MemoryScope("acmecloud.io", workspace_id=uuid4(), website_id=uuid4())
         self.snapshot = dict(report=sample(), digest="test")
