@@ -114,6 +114,32 @@ class Audits(unittest.IsolatedAsyncioTestCase):
         await self.call(403, path, "GET")
         self.assertEqual(read.call_count, 3)
 
+    @patch("services.dashboard.setting", return_value="https://memory.example")
+    @patch("services.dashboard.MemoryService")
+    async def test_memory_missing_bank_and_provider_failures(self, service, setting):
+        from hindsight_client_api.exceptions import (
+            NotFoundException, ServiceException, UnauthorizedException,
+        )
+        path = self.root.removesuffix("audits") + "memories"
+        read = service.return_value.recall_structured
+        read.side_effect = NotFoundException(status=404, reason="Not Found")
+        self.assertEqual(await self.call(200, path, "GET"), [])
+        service.return_value.close.assert_called_once()
+        for exc in (
+            ServiceException(status=500, reason="secret-provider-failure"),
+            UnauthorizedException(status=401, reason="secret-auth-failure"),
+            OSError("secret-network-failure"),
+        ):
+            read.side_effect = exc
+            body = await self.call(503, path, "GET")
+            self.assertEqual(body, {"error_code": "recall_unavailable"})
+            self.assertNotIn("secret-", str(body))
+        setting.return_value = "http://memory.example"
+        self.assertEqual(await self.call(503, path, "GET"), {"error_code": "recall_unavailable"})
+        self.actor = self.b.actor
+        await self.call(403, path, "GET")
+        self.assertEqual(read.call_count, 4)
+
     async def test_replay_and_read(self):
         result = await self.call(200)
         path = self.root + "/" + result["audit_id"]

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from hindsight_client_api.exceptions import NotFoundException
 from pydantic import BaseModel, ConfigDict, Field
 
 from memory.memory_service import MemoryService
@@ -70,7 +71,10 @@ def memories(workspace_id: UUID, website_id: UUID, client: Application = Depends
         if urlsplit(setting("HINDSIGHT_BASE_URL")).scheme != "https":
             raise ValueError()
         with closing(MemoryService(scope)) as service:
-            recall = service.recall_structured(scope.bank_id, "Website audit findings and experiment outcomes")
+            try:
+                recall = service.recall_structured(scope.bank_id, "Website audit findings and experiment outcomes")
+            except NotFoundException:
+                return []
     except Exception:
         raise Failure(503, "recall_unavailable") from None
     if recall.bank_id != scope.bank_id or client.memory_scope(workspace_id, website_id, test=True) != scope:
