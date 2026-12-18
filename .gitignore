@@ -14,6 +14,9 @@ htmlcov/
 *.sqlite*
 *.pem
 *.key
+*.p12
+*.pfx
+backend/certs/
 node_modules/
 dist/
 build/
@@ -22,3 +25,6 @@ build/
 .DS_Store
 Thumbs.db
 backend/benchmark-runs/
+.venv-graphify/
+graphify-out/
+/.agents/skills/write-readme/
