@@ -19,6 +19,19 @@ from state.models import Activity, Approval, Authority, Base, Execution, Experim
 from state.service import Application
 
 
+class DraftTests(unittest.TestCase):
+    def test_word_boundaries(self):
+        from services.execution import _meta_draft
+
+        def draft(title):
+            return _meta_draft({"html_metadata": {"title": title}}, "example.com")
+
+        self.assertEqual(draft("Short"), "Short (example.com)")
+        self.assertEqual(draft("a" * 155), "a" * 155)
+        self.assertEqual(draft("a" * 150 + " longer"), "a" * 150)
+        self.assertEqual(draft("a" * 170), "example.com")
+
+
 class ExecutionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         db = self.db = create_engine("sqlite://", poolclass=StaticPool,

@@ -24,3 +24,24 @@ export function Busy() {
     </Note>
   );
 }
+
+export function Badge({ state }: { state: string }) {
+  const tone = [
+    "approved",
+    "authorized",
+    "sent",
+    "improved",
+    "applied",
+  ].includes(state)
+    ? "good"
+    : ["blocked", "rejected", "revoked", "failed", "dead", "degraded"].includes(
+          state,
+        )
+      ? "bad"
+      : ["pending", "retry", "leased", "proposed"].includes(state)
+        ? "waiting"
+        : "neutral";
+  return (
+    <span className={"badge state " + tone}>{state.replaceAll("_", " ")}</span>
+  );
+}

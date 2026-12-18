@@ -28,7 +28,7 @@ import {
   type Memory,
   type Run,
 } from "./api";
-import { Note, Busy } from "./status";
+import { Note, Busy, Badge } from "./status";
 
 const pretty = (text: string) => text.replaceAll("_", " ");
 export function Overview({
@@ -209,8 +209,19 @@ export function Recommendations({
   mode: string;
 }) {
   const cache = useQueryClient();
+  const [notice, notify] = useState("");
+  const [failure, fail] = useState<Error | null>(null);
+  const feedback = {
+    onMutate: () => {
+      fail(null);
+      notify("");
+    },
+    onError: (err: Error) => fail(err),
+  };
   const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [historyMode, setHistoryMode] = useState<"none" | "hindsight">("hindsight");
+  const [historyMode, setHistoryMode] = useState<"none" | "hindsight">(
+    "hindsight",
+  );
   const plans = useQuery({
     queryKey: [sitePath, "plans"],
     queryFn: () => api<PlanActionItem[]>(sitePath + "/plans"),
@@ -227,7 +238,11 @@ export function Recommendations({
   };
   const createPlan = useMutation({
     mutationFn: () => api(path + "/plans", { history: historyMode }),
-    onSuccess: refresh,
+    ...feedback,
+    onSuccess: async () => {
+      notify("Plan saved. Review the proposed changes.");
+      await refresh();
+    },
   });
   const decide = useMutation({
     mutationFn: (args: {
@@ -241,23 +256,28 @@ export function Recommendations({
         change_hash: args.change_hash,
         reason: args.reason,
       }),
-    onSuccess: refresh,
+    ...feedback,
+    onSuccess: async () => {
+      notify("Decision recorded.");
+      await refresh();
+    },
   });
   const execute = useMutation({
     mutationFn: (approvalId: string) =>
       api(sitePath + "/approvals/" + approvalId + "/executions", {
         idempotency_key: "ui-" + approvalId.replaceAll("-", "").slice(0, 20),
       }),
-    onSuccess: refresh,
+    ...feedback,
+    onSuccess: async () => {
+      notify("Isolated execution completed.");
+      await refresh();
+    },
   });
   const current = (plans.data || []).filter(
     (p) => p.analysis_id === score.audit_id && p.status !== "expired",
   );
-  const items = current.length
-    ? current
-    : (plans.data || []).filter((p) => p.status !== "expired");
-  const error =
-    createPlan.error || decide.error || execute.error || plans.error;
+  const items = current;
+  const error = failure || plans.error || authority.error;
   return (
     <section>
       <div className="card sectionhead flex-wrap">
@@ -306,12 +326,26 @@ export function Recommendations({
       {!score.issues.length && !items.length && (
         <Note>No findings to review.</Note>
       )}
-      {error && <Note error>{error.message}</Note>}
+      {error ? (
+        <Note error>{error.message}</Note>
+      ) : (
+        notice && <Note>{notice}</Note>
+      )}
       {plans.isLoading && <Busy />}
+      {plans.isSuccess && !items.length && !!score.issues.length && (
+        <Note>
+          No active proposals for this audit. Choose a memory mode to create a
+          plan.
+        </Note>
+      )}
       {items.map((item) => {
         const p = item.proposal;
         const change = p.change;
-        const busy = decide.isPending || execute.isPending;
+        const expired =
+          !!item.approval?.expires_at &&
+          Date.parse(item.approval.expires_at) <= Date.now();
+        const busy =
+          createPlan.isPending || decide.isPending || execute.isPending;
         return (
           <section className="card mt-4" key={item.recommendation_id}>
             <div className="sectionhead flex-wrap">
@@ -320,14 +354,16 @@ export function Recommendations({
                 <h2>{p.issue_title}</h2>
               </div>
               <div className="flex items-center gap-2">
-                <span className="badge">
-                  {item.execution ? item.execution.status : item.status}
-                </span>
+                <Badge
+                  state={
+                    item.execution?.status ??
+                    (expired ? "expired" : item.status)
+                  }
+                />
               </div>
             </div>
             <p>
-              {p.affected_url} · {p.model} ·{" "}
-              <code>{change.operation}</code>
+              {p.affected_url} · {p.model} · <code>{change.operation}</code>
             </p>
             <div className="diff">
               <div>
@@ -343,7 +379,7 @@ export function Recommendations({
                 </p>
               </div>
             </div>
-            <p>{p.advice}</p>
+            {change.operation !== "advisory_only" && <p>{p.advice}</p>}
             {!!p.experiments?.length && (
               <small className="block">
                 Recalled Hindsight history:{" "}
@@ -420,7 +456,10 @@ export function Recommendations({
                   <button
                     className="primary"
                     disabled={
-                      busy || !change.reversible || !authority.data?.can_execute
+                      busy ||
+                      expired ||
+                      !change.reversible ||
+                      !authority.data?.can_execute
                     }
                     onClick={() => execute.mutate(item.approval!.approval_id)}
                   >
@@ -449,14 +488,26 @@ export function Executions({
 }) {
   const cache = useQueryClient();
   const [proof, setProof] = useState("isolated-test-sandbox");
-  const [rbReason, setRbReason] = useState("");
   const [measuringId, setMeasuringId] = useState("");
-  const [beforeScore, setBeforeScore] = useState("");
-  const [afterScore, setAfterScore] = useState("");
-  const [beforePos, setBeforePos] = useState("");
-  const [afterPos, setAfterPos] = useState("");
-  const [evidence, setEvidence] = useState("");
-  const [source, setSource] = useState("isolated-test-measurement");
+  const blank = {
+    rbReason: "",
+    beforeScore: "",
+    afterScore: "",
+    beforePos: "",
+    afterPos: "",
+    evidence: "",
+    source: "isolated-test-measurement",
+  };
+  const [drafts, setDrafts] = useState<Record<string, typeof blank>>({});
+  const [notice, notify] = useState("");
+  const [failure, fail] = useState<Error | null>(null);
+  const feedback = {
+    onMutate: () => {
+      fail(null);
+      notify("");
+    },
+    onError: (err: Error) => fail(err),
+  };
   const authority = useQuery({
     queryKey: [sitePath, "authority"],
     queryFn: () => api<AuthorityState>(sitePath + "/authority"),
@@ -484,18 +535,34 @@ export function Executions({
         proof_ref: status === "authorized" ? proof : null,
         ttl_hours: 24,
       }),
-    onSuccess: refresh,
+    ...feedback,
+    onSuccess: async () => {
+      notify("Execution authority updated.");
+      await refresh();
+    },
   });
   const rollback = useMutation({
     mutationFn: (executionId: string) =>
       api(sitePath + "/executions/" + executionId + "/rollback", {
-        reason: rbReason,
+        reason: drafts[executionId]?.rbReason || "",
       }),
-    onSuccess: refresh,
+    ...feedback,
+    onSuccess: async () => {
+      notify("Isolated execution rolled back.");
+      await refresh();
+    },
   });
   const recordOutcome = useMutation({
+    ...feedback,
     mutationFn: (executionId: string) => {
-      const num = (v: string) => (v.trim() === "" ? null : Number(v));
+      const { beforeScore, afterScore, beforePos, afterPos, evidence, source } =
+        drafts[executionId] || blank;
+      const num = (v: string) => {
+        if (!v.trim()) return null;
+        if (!Number.isFinite(Number(v)))
+          throw Error("Enter a finite number or leave the metric blank.");
+        return Number(v);
+      };
       const metrics_before: OutcomeMetrics = {
         seo_score: num(beforeScore),
         average_search_position: num(beforePos),
@@ -511,30 +578,45 @@ export function Executions({
         source,
       });
     },
-    onSuccess: async () => {
-      setMeasuringId("");
-      setEvidence("");
+    onSuccess: async (_, id) => {
+      setMeasuringId((current) => (current === id ? "" : current));
+      setDrafts((old) => ({ ...old, [id]: blank }));
+      notify("Synthetic outcome saved. Sync it to Hindsight when ready.");
       await refresh();
     },
   });
   const syncOutbox = useMutation({
-    mutationFn: () => api(sitePath + "/outcomes/sync", {}),
-    onSuccess: refresh,
+    mutationFn: () =>
+      api<{ processed: number; outcomes: OutcomeRecord[] }>(
+        sitePath + "/outcomes/sync",
+        {},
+      ),
+    ...feedback,
+    onSuccess: async ({ processed, outcomes }) => {
+      const sent = outcomes.filter((o) => o.outbox?.status === "sent").length;
+      notify(
+        processed
+          ? "Hindsight delivery: " +
+              sent +
+              " of " +
+              processed +
+              " sent. Check each outcome below."
+          : "No outcomes due for sync. Check pending retry times.",
+      );
+      await refresh();
+    },
   });
   const owner = role === "owner";
-  const error =
-    authority.error ||
-    history.error ||
-    outcomes.error ||
-    setAuth.error ||
-    rollback.error ||
-    recordOutcome.error ||
-    syncOutbox.error;
+  const error = authority.error || history.error || outcomes.error || failure;
   if (authority.isLoading || history.isLoading || outcomes.isLoading)
     return <Busy />;
   return (
     <>
-      {error && <Note error>{error.message}</Note>}
+      {error ? (
+        <Note error>{error.message}</Note>
+      ) : (
+        notice && <Note>{notice}</Note>
+      )}
       <section className="card">
         <div className="sectionhead flex-wrap">
           <div>
@@ -543,17 +625,16 @@ export function Executions({
               Ownership &amp; execution authority
             </h2>
             <p>
-              Isolated test adapter only — never modifies live websites.
-              Status:{" "}
-              <strong>{authority.data?.status || "public"}</strong>
+              Isolated test adapter only — never modifies live websites. Status:{" "}
+              <Badge state={authority.data?.status || "unavailable"} />
               {authority.data?.expires_at
                 ? ` · Expires ${date(authority.data.expires_at)}`
                 : ""}
             </p>
           </div>
-          <span className="badge">
-            {authority.data?.can_execute ? "Execution enabled" : "Blocked"}
-          </span>
+          <Badge
+            state={authority.data?.can_execute ? "authorized" : "blocked"}
+          />
         </div>
         {authority.data?.proof_ref && (
           <p>
@@ -587,7 +668,9 @@ export function Executions({
             )}
           </div>
         ) : (
-          <Note>Only the workspace owner can authorize or revoke site execution.</Note>
+          <Note>
+            Only the workspace owner can authorize or revoke site execution.
+          </Note>
         )}
       </section>
 
@@ -598,129 +681,154 @@ export function Executions({
           {!history.data?.executions.length && (
             <Note>No executions recorded for this website yet.</Note>
           )}
-          {history.data?.executions.map((e) => (
-            <div className="event" key={e.execution_id}>
-              <div className="sectionhead">
-                <strong>
-                  {e.connector} · {e.status}
-                </strong>
-                <small>{date(e.created_at)}</small>
-              </div>
-              <small>
-                Key: <code>{e.idempotency_key}</code> · Hash:{" "}
-                <code>{e.change_hash.slice(0, 16)}…</code>
-              </small>
-              <div className="diff">
-                <div>
-                  <small>Before state</small>
-                  <p>
-                    <code>{JSON.stringify(e.before_state)}</code>
-                  </p>
+          {history.data?.executions.map((e) => {
+            const draft = drafts[e.execution_id] || blank;
+            const update = (key: keyof typeof blank, value: string) =>
+              setDrafts((all) => ({
+                ...all,
+                [e.execution_id]: {
+                  ...(all[e.execution_id] || blank),
+                  [key]: value,
+                },
+              }));
+            return (
+              <div className="event" key={e.execution_id}>
+                <div className="sectionhead">
+                  <strong>
+                    Isolated test · <Badge state={e.status} />
+                  </strong>
+                  <small>{date(e.created_at)}</small>
                 </div>
-                <div>
-                  <small>After state</small>
-                  <p>
-                    <code>{JSON.stringify(e.after_state)}</code>
-                  </p>
+                <small>
+                  Key: <code>{e.idempotency_key}</code> · Hash:{" "}
+                  <code>{e.change_hash.slice(0, 16)}…</code>
+                </small>
+                <div className="diff">
+                  <div>
+                    <small>Before state</small>
+                    <p>
+                      <code>{JSON.stringify(e.before_state, null, 2)}</code>
+                    </p>
+                  </div>
+                  <div>
+                    <small>After state</small>
+                    <p>
+                      <code>{JSON.stringify(e.after_state, null, 2)}</code>
+                    </p>
+                  </div>
                 </div>
-              </div>
-              {e.rolled_back_at && (
-                <small>Rolled back on {date(e.rolled_back_at)}</small>
-              )}
-              {manage &&
-                !outcomes.data?.some(
-                  (o) => o.execution_id === e.execution_id,
-                ) && (
-                  <div className="mt-2">
+                {e.rolled_back_at && (
+                  <small>Rolled back on {date(e.rolled_back_at)}</small>
+                )}
+                {manage &&
+                  !outcomes.data?.some(
+                    (o) => o.execution_id === e.execution_id,
+                  ) && (
+                    <div className="mt-2">
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          setMeasuringId(
+                            measuringId === e.execution_id
+                              ? ""
+                              : e.execution_id,
+                          )
+                        }
+                      >
+                        Record isolated test outcome
+                      </button>
+                      {measuringId === e.execution_id && (
+                        <div className="mt-3 grid gap-2">
+                          <small>
+                            Isolated test observation only (synthetic
+                            provenance; leave blank if unavailable).
+                          </small>
+                          <div className="diff">
+                            <input
+                              aria-label="Before SEO score"
+                              placeholder="Before SEO score (0-100)"
+                              value={draft.beforeScore}
+                              onChange={(ev) =>
+                                update("beforeScore", ev.target.value)
+                              }
+                            />
+                            <input
+                              aria-label="After SEO score"
+                              placeholder="After SEO score (0-100)"
+                              value={draft.afterScore}
+                              onChange={(ev) =>
+                                update("afterScore", ev.target.value)
+                              }
+                            />
+                            <input
+                              aria-label="Before search position"
+                              placeholder="Before avg position (>=1)"
+                              value={draft.beforePos}
+                              onChange={(ev) =>
+                                update("beforePos", ev.target.value)
+                              }
+                            />
+                            <input
+                              aria-label="After search position"
+                              placeholder="After avg position (>=1)"
+                              value={draft.afterPos}
+                              onChange={(ev) =>
+                                update("afterPos", ev.target.value)
+                              }
+                            />
+                          </div>
+                          <input
+                            aria-label="Measurement source"
+                            placeholder="Source"
+                            value={draft.source}
+                            onChange={(ev) => update("source", ev.target.value)}
+                          />
+                          <input
+                            aria-label="Outcome evidence"
+                            placeholder="Observed evidence note"
+                            value={draft.evidence}
+                            onChange={(ev) =>
+                              update("evidence", ev.target.value)
+                            }
+                          />
+                          <button
+                            className="primary"
+                            disabled={
+                              recordOutcome.isPending || !draft.evidence.trim()
+                            }
+                            onClick={() => recordOutcome.mutate(e.execution_id)}
+                          >
+                            Save &amp; queue for Hindsight
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                {manage && e.status === "applied" && (
+                  <div className="mt-2 flex flex-wrap gap-2 items-center">
+                    <input
+                      className="max-w-xs"
+                      aria-label="Rollback reason"
+                      placeholder="Rollback reason (optional)"
+                      maxLength={300}
+                      value={draft.rbReason}
+                      onChange={(r) => update("rbReason", r.target.value)}
+                    />
                     <button
                       className="secondary"
-                      onClick={() =>
-                        setMeasuringId(
-                          measuringId === e.execution_id ? "" : e.execution_id,
-                        )
+                      disabled={
+                        rollback.isPending || !authority.data?.can_execute
                       }
+                      onClick={() => rollback.mutate(e.execution_id)}
                     >
-                      Record isolated test outcome
+                      <RotateCcw />
+                      Rollback
                     </button>
-                    {measuringId === e.execution_id && (
-                      <div className="mt-3 grid gap-2">
-                        <small>
-                          Isolated test observation only (synthetic provenance;
-                          leave blank if unavailable).
-                        </small>
-                        <div className="diff">
-                          <input
-                            aria-label="Before SEO score"
-                            placeholder="Before SEO score (0-100)"
-                            value={beforeScore}
-                            onChange={(ev) => setBeforeScore(ev.target.value)}
-                          />
-                          <input
-                            aria-label="After SEO score"
-                            placeholder="After SEO score (0-100)"
-                            value={afterScore}
-                            onChange={(ev) => setAfterScore(ev.target.value)}
-                          />
-                          <input
-                            aria-label="Before search position"
-                            placeholder="Before avg position (>=1)"
-                            value={beforePos}
-                            onChange={(ev) => setBeforePos(ev.target.value)}
-                          />
-                          <input
-                            aria-label="After search position"
-                            placeholder="After avg position (>=1)"
-                            value={afterPos}
-                            onChange={(ev) => setAfterPos(ev.target.value)}
-                          />
-                        </div>
-                        <input
-                          aria-label="Measurement source"
-                          placeholder="Source"
-                          value={source}
-                          onChange={(ev) => setSource(ev.target.value)}
-                        />
-                        <input
-                          aria-label="Outcome evidence"
-                          placeholder="Observed evidence note"
-                          value={evidence}
-                          onChange={(ev) => setEvidence(ev.target.value)}
-                        />
-                        <button
-                          className="primary"
-                          disabled={recordOutcome.isPending || !evidence.trim()}
-                          onClick={() => recordOutcome.mutate(e.execution_id)}
-                        >
-                          Save &amp; queue for Hindsight
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
-              {manage && e.status === "applied" && (
-                <div className="mt-2 flex flex-wrap gap-2 items-center">
-                  <input
-                    className="max-w-xs"
-                    aria-label="Rollback reason"
-                    placeholder="Rollback reason (optional)"
-                    maxLength={300}
-                    value={rbReason}
-                    onChange={(r) => setRbReason(r.target.value)}
-                  />
-                  <button
-                    className="secondary"
-                    disabled={
-                      rollback.isPending || !authority.data?.can_execute
-                    }
-                    onClick={() => rollback.mutate(e.execution_id)}
-                  >
-                    <RotateCcw />
-                    Rollback
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </section>
 
         <section className="card">
@@ -774,11 +882,12 @@ export function Executions({
           <div className="event" key={o.outcome_id}>
             <div className="sectionhead flex-wrap">
               <strong>
-                {o.classification.toUpperCase()} ({o.hindsight_outcome}) ·{" "}
+                <Badge state={o.classification} /> ({o.hindsight_outcome}) ·{" "}
                 {o.data_mode}
               </strong>
-              <span className="badge">
-                Outbox: {o.outbox?.status || "unknown"} (attempts{" "}
+              <span>
+                Hindsight delivery ·{" "}
+                <Badge state={o.outbox?.status || "unknown"} /> (attempts{" "}
                 {o.outbox?.attempts ?? 0})
               </span>
             </div>
@@ -791,13 +900,13 @@ export function Executions({
               <div>
                 <small>Before metrics</small>
                 <p>
-                  <code>{JSON.stringify(o.metrics_before)}</code>
+                  <code>{JSON.stringify(o.metrics_before, null, 2)}</code>
                 </p>
               </div>
               <div>
                 <small>After metrics</small>
                 <p>
-                  <code>{JSON.stringify(o.metrics_after)}</code>
+                  <code>{JSON.stringify(o.metrics_after, null, 2)}</code>
                 </p>
               </div>
             </div>
@@ -872,7 +981,9 @@ export function Timeline({
           <History />
           Audit history
         </h2>
-        <p>Stored snapshots and memory delivery status</p>
+        <p>
+          Snapshot queue only. Outcome delivery is tracked under Executions.
+        </p>
         {!items.length && <Note>No audits recorded.</Note>}
         {items.map((i) => (
           <button className="event" key={i.id} onClick={() => select(i.id)}>
@@ -880,7 +991,9 @@ export function Timeline({
             <strong>
               Score {i.score} · {i.mode}
             </strong>
-            <small>Outbox · {i.sync_status || "unavailable"}</small>
+            <small>
+              Audit queue · <Badge state={i.sync_status || "unavailable"} />
+            </small>
           </button>
         ))}
       </section>

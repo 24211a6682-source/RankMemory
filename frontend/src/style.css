@@ -619,3 +619,37 @@ details[open] {
     min-width: 0;
   }
 }
+
+.state {
+  text-transform: capitalize;
+  border: 1px solid currentColor;
+}
+.state.good {
+  color: #75f1c5;
+  background: #10372f;
+}
+.state.bad {
+  color: #ffacb6;
+  background: #421e2a;
+}
+.state.waiting {
+  color: #ffda90;
+  background: #392c19;
+}
+.state.neutral {
+  color: #cfdaee;
+  background: #263348;
+}
+.diff > div,
+.event {
+  min-width: 0;
+}
+.diff code {
+  display: block;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.65;
+  padding-bottom: 4px;
+}

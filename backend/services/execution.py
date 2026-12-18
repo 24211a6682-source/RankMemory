@@ -49,7 +49,13 @@ def _meta_draft(page: dict, domain: str) -> str:
     title = (meta.get("title") or domain).strip()
     summary = (content.get("content_summary") or "").strip()
     text = f"{title} — {summary}" if summary else f"{title} ({domain})"
-    return text[:155].strip()
+    if len(text) <= 155:
+        return text
+    # Include a word ending exactly at the limit, never a partial token.
+    prefix = text[:156].rsplit(None, 1)
+    if len(prefix) == 1 and not text[155].isspace():
+        return domain if len(domain) <= 155 else "Website overview"
+    return (text[:155] if text[155].isspace() else prefix[0]).rstrip(" —")
 
 
 def build_change_preview(report: dict, issue: dict, advice: str) -> dict:

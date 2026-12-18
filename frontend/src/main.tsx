@@ -198,6 +198,7 @@ function Shell({ session }: { session: Session }) {
   const website =
     sites.data?.sites.find((s) => s.id === site) || sites.data?.sites[0];
   const manage = ["admin", "owner"].includes(sites.data?.role || "");
+  const [saved, setSaved] = useState("");
   const create = useMutation({
     mutationFn: async (value: string) => {
       if (dialog === "workspace")
@@ -222,6 +223,7 @@ function Shell({ session }: { session: Session }) {
         setWs(id);
         setSite("");
       } else setSite(id);
+      setSaved(space ? "Workspace created." : "Website registered.");
       setTab(0);
       setDialog("");
       toggle(false);
@@ -339,6 +341,11 @@ function Shell({ session }: { session: Session }) {
           </span>
         </header>
         <div className="page">
+          {saved && (
+            <Note>
+              {saved} <button onClick={() => setSaved("")}>Dismiss</button>
+            </Note>
+          )}
           {tab === 4 ? (
             <Lab />
           ) : error ? (
@@ -525,6 +532,9 @@ function Site({
           )}
         </div>
       </div>
+      {audit.isSuccess && audit.data.audit_id === id && (
+        <Note>Audit saved in test storage.</Note>
+      )}
       {audit.error && <Note error>{audit.error.message}</Note>}
       {history.error ? (
         <Note error>{history.error.message}</Note>
