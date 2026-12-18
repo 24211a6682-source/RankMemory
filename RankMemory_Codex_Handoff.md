@@ -1,8 +1,17 @@
 # RankMemory | Project context and technical handoff
 
-**Current state 17 December 2026 · Windows · D:\RankMemory · branch main**
+## Current handoff — Phase 12 demonstration verified
 
-## Current continuation point — Phase 3 formally closed on 17 December 2026
+Start with the [architecture and setup](README.md), [demo script](docs/phase-12-demo.md) and [verification evidence](docs/phase-12-verification.md). The deployed backend fix is `4bd2d05`. The [deployment guide](docs/phase-11-deployment.md) covers Vercel, Render, Supabase and Band Desktop.
+
+- The hosted schema reached `0004_outcomes`. Use the restricted runtime role. Resolve privileged CLI authentication before future migrations. Persistent Windows time synchronization remains unverified.
+- Keep the analyzer allowlist, tenant boundaries and test-only execution intact. The real crawl and Groq baseline used example.com. The historical decline was synthetic. Hindsight supplied the evidence for a local decision rule.
+- The demo execution was rolled back and authority revoked. Preserve the records for replay. A new run requires a fresh human decision. Band sessions expire and need interactive renewal.
+- For historical context, see the [original Member 2 proposal](docs/RankMemory_Member2_Handoff.md), [architecture review](docs/rankmemory-pre-phase4-architecture-review.md) and [implemented analyzer](docs/phase-4b-implementation-report.md).
+
+The remaining sections record earlier checkpoints. Their instructions and open gates applied at the time of writing.
+
+## Historical checkpoint — Phase 3 formally closed on 17 December 2026
 
 This section supersedes the historical Phase 2 narrative below. Read [Phase 3 setup, ER diagram, permissions and integration gates](docs/phase-3.md), [Phase 2.1 implementation](docs/phase-2.1.md) and the [audited three-model results](docs/phase-2.1-results.json) first. Continue from the latest reviewed main checkpoint, not the original 2bf072d archive. The next phase is **not approved**. Do not migrate a remote database, rerun inference, write Hindsight, push, or start Phase 4 without explicit permission.
 

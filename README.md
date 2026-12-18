@@ -4,6 +4,8 @@ RankMemory helps SEO teams decide whether to repeat a change by recalling past e
 
 [Live dashboard](https://rankmemory-frontend.vercel.app) · [Four-minute demo](docs/phase-12-demo.md) · [Verification report](docs/phase-12-verification.md)
 
+The [project handoff](RankMemory_Codex_Handoff.md) lists the verified deployment, operational limits and historical design decisions.
+
 A real crawl of example.com found a missing meta description. Groq recommended drafting one.
 After an isolated experiment with a **synthetic decline**, RankMemory retrieved the outcome and advised pausing that tactic.
 This demonstrates a change in advice. It establishes no effect on real search performance.

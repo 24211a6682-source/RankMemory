@@ -41,4 +41,4 @@ On 17 December 2026, the project owner manually verified the hosted migration re
 1. Resolve privileged migration CLI authentication before future migrations. Confirm the owner identity and revision through a read-only CLI check before applying changes.
 2. Persistent Windows time synchronization remains unverified. The one-time correction established only the offset at measurement time.
 
-Phase 4 has not started and requires separate approval.
+At closure, Phase 4 was awaiting approval. For subsequent work see the [Phase 12 verification report](phase-12-verification.md).

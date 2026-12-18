@@ -21,6 +21,7 @@
    - `DATABASE_CA_PEM`: full contents of the Supabase root CA certificate (written to a `0600` temp file at startup by `backend/start.py`), **or** mount a Render Secret File at `/etc/secrets/supabase-ca.crt` and set `DATABASE_CA_FILE=/etc/secrets/supabase-ca.crt`.
    - `HINDSIGHT_BASE_URL` and `HINDSIGHT_API_KEY`
    - `GROQ_API_KEY`
+   - Keep the Blueprint's Groq primary settings. Remove stale `LLM_FALLBACK_PROVIDER` and `LLM_FALLBACK_MODEL` overrides on existing services. A duplicate fallback causes plan generation to fail even when readiness passes.
    - `RM_CORS_ORIGINS`: exact Vercel origin, e.g. `https://<your-app>.vercel.app` (no trailing slash, no `*`)
    - `RM_AUDIT_MODE` defaults to `real` in the Blueprint. Configure only an explicitly approved target.
    - `RM_AUDIT_TARGET`: e.g. `https://example.com` (required only when `RM_AUDIT_MODE=real`)
