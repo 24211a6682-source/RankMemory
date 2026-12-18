@@ -31,8 +31,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json=payload)
         app = server(Adapter(self.session, httpx.MockTransport(respond)))
         tools = await app.list_tools()
-        self.assertEqual(len(tools), 6)
+        self.assertEqual(len(tools), 8)
         for tool in tools:
+            if tool.name in ('list_workspaces', 'list_websites'):
+                self.assertTrue(tool.annotations.readOnlyHint)
+                continue
             args = dict(workspace_id=str(self.w), website_id=str(self.s))
             if tool.name in ('get_audit', 'generate_recommendations', 'compare_memory'):
                 args['audit_id'] = str(self.a)
@@ -45,6 +48,35 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r.url.path.rsplit('/', 1)[-1] for r in requests],
                          ['audits','audits',str(self.a),'memories','recommendations','comparison'])
         self.assertEqual(json.loads(requests[4].content), {'history':'none'})
+
+    async def test_discovery_tools(self):
+        def respond(request):
+            self.assertEqual(request.method, 'GET')
+            self.assertEqual(request.headers['Authorization'], 'Bearer synthetic-test-token')
+            if request.url.path == '/api/v1/workspaces':
+                return httpx.Response(200, json=[dict(id=str(self.w), name='Research')])
+            self.assertEqual(request.url.path, f'/api/v1/workspaces/{self.w}/websites')
+            return httpx.Response(200, json=dict(role='viewer', audit_mode='real', preview_mode='groq',
+                                              sites=[dict(id=str(self.s), domain='example.com')]))
+        app = server(Adapter(self.session, httpx.MockTransport(respond)))
+        self.assertIn('Research', str(await app.call_tool('list_workspaces', {})))
+        result = await app.call_tool('list_websites', dict(workspace_id=str(self.w)))
+        self.assertIn('example.com', str(result))
+        self.assertNotIn('synthetic-test-token', str(result))
+
+    async def test_discovery_fails_closed(self):
+        row = dict(id=str(self.w), name='Research')
+        for workspace, body in [(None, [row, row]), (None, [dict(row, id='bad')]),
+                                (None, [dict(row, extra='private')]), (None, {}),
+                                (self.w, dict(role='owner', audit_mode='mock', preview_mode='groq',
+                                              sites=[dict(id=str(self.s), domain='https://private')]))]:
+            adapter = Adapter(self.session, httpx.MockTransport(lambda r: httpx.Response(200, json=body)))
+            result = await adapter.discovery(workspace)
+            self.assertEqual(result['status'], 502)
+            self.assertNotIn('private', str(result))
+        self.session.token.side_effect = PermissionError()
+        for workspace in (None, self.w):
+            self.assertEqual((await adapter.discovery(workspace))['status'], 401)
 
     async def test_failures(self):
         for status, code in [(401,'authentication_required'), (403,'access_denied'),
@@ -81,7 +113,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(created['data']['environment'],'test')
             listed = await adapter.request('GET',fixture.w,fixture.site,'/audits')
             self.assertEqual(len(listed['data']),1)
+            self.assertIn(str(fixture.w), [r['id'] for r in (await adapter.discovery())['data']])
+            self.assertIn(str(fixture.site), [r['id'] for r in (await adapter.discovery(fixture.w))['data']['sites']])
             fixture.actor = fixture.b.actor
+            self.assertNotIn(str(fixture.w), [r['id'] for r in (await adapter.discovery())['data']])
+            self.assertEqual((await adapter.discovery(fixture.w))['status'], 403)
             denied = await adapter.request('GET',fixture.w,fixture.site,'/audits')
             self.assertEqual(denied['status'],403)
             self.assertEqual(denied['error']['error_code'],'access_denied')
@@ -97,7 +133,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 initialized = await client.initialize()
                 self.assertEqual(initialized.serverInfo.name, 'RankMemory')
                 listing = await client.list_tools()
-                self.assertEqual(len(listing.tools), 6)
+                self.assertEqual(len(listing.tools), 8)
                 result = await client.call_tool('list_audits', dict(workspace_id=str(self.w),website_id=str(self.s)))
                 self.assertEqual(json.loads(result.content[0].text)['status'],401)
 
