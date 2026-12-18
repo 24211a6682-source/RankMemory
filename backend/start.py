@@ -67,13 +67,9 @@ def main() -> int:
         os.environ["RM_AUDIT_TOKEN"] = token
         os.environ["RM_DEV_LOOPBACK"] = "1"
         os.environ["RM_AUDIT_ORIGIN"] = "http://127.0.0.1:8001"
-        if not os.environ.get("RM_ANALYZER_HOSTS") and os.environ.get("RM_AUDIT_TARGET"):
-            target = os.environ["RM_AUDIT_TARGET"].removeprefix("https://").rstrip("/")
-            os.environ["RM_ANALYZER_HOSTS"] = target
-
         env = {key: os.environ[key] for key in (
             "PATH", "SYSTEMROOT", "TEMP", "TMP", "LANG", "PYTHONUNBUFFERED",
-            "RM_AUDIT_TOKEN", "RM_ANALYZER_HOSTS",
+            "RM_AUDIT_TOKEN",
         ) if key in os.environ}
         env["PYTHONPATH"] = f"{BACKEND}{os.pathsep}{ROOT}"
         analyzer_proc = subprocess.Popen(

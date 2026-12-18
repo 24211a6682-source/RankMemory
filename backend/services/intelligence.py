@@ -116,12 +116,6 @@ class HttpProducer(Producer):
     mode = "real"
 
     async def audit(self, domain, options):
-        try:
-            approved = setting("RM_AUDIT_TARGET")
-        except RuntimeError:
-            raise Failure(503, "target_not_configured") from None
-        if approved != "https://" + domain:
-            raise Failure(403, "target_not_approved")
         report = await super().audit(domain, options)
         verify_crawl(report)
         return report
@@ -161,14 +155,14 @@ class HttpProducer(Producer):
                 return data
 
 
-def verify_crawl(report):
+def verify_crawl(report, *, require_fresh=True):
     sources = report["data_sources"]
     for module in ("crawler_and_page_extractor", "on_page_and_technical_seo"):
         matches = [s for s in sources if s["module"] == module]
         if len(matches) != 1 or (matches[0]["origin"], matches[0]["status"]) != ("live", "success"):
             raise Failure(502, "missing_crawl_provenance")
     age = (datetime.now(UTC) - observation_time(report["analyzed_at"])).total_seconds()
-    if not -60 <= age <= 900:
+    if require_fresh and not -60 <= age <= 900:
         raise Failure(502, "stale_audit")
     if not any(p["url"].rstrip("/") == report["target_url"].rstrip("/")
                and 200 <= p["status_code"] < 300 for p in report["pages"]):

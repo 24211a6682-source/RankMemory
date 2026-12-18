@@ -29,10 +29,6 @@ services:
         value: "30"
       - key: RM_CORS_ORIGINS
         sync: false
-      - key: RM_AUDIT_TARGET
-        sync: false
-      - key: RM_ANALYZER_HOSTS
-        sync: false
       - key: RM_AUDIT_TOKEN
         generateValue: true
       - key: SUPABASE_URL

@@ -79,14 +79,7 @@ def load(client: Application, workspace: UUID, site: UUID, key: UUID, *, allow_r
     report = snapshot["report"]
     if allow_real and snapshot["adapter"] == "real":
         from services.intelligence import verify_crawl
-        from state.database import setting
-        try:
-            approved = setting("RM_AUDIT_TARGET")
-        except RuntimeError:
-            raise Failure(503, "target_not_configured") from None
-        if approved != "https://" + report["domain"]:
-            raise Failure(403, "target_not_approved")
-        verify_crawl(report)
+        verify_crawl(report, require_fresh=False)
         issues = report["on_page_seo"]["issues"]
         if len(issues) > 20 or any(len(i["issue_id"]) > 100 or len(i["affected_url"]) > 512
                                    for i in issues):

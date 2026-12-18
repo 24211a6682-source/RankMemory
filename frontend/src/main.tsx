@@ -223,9 +223,6 @@ function Shell({ session }: { session: Session }) {
       const url = new URL(value.includes("://") ? value : "https://" + value);
       if (
         url.protocol !== "https:" ||
-        url.pathname !== "/" ||
-        url.search ||
-        url.hash ||
         url.username ||
         url.password ||
         url.port
@@ -471,7 +468,7 @@ function Shell({ session }: { session: Session }) {
             </label>
             {dialog === "website" && (
               <p>
-                Registration adds the domain. Crawls require an approved target.
+                Registration uses the public HTTPS hostname from your URL. Crawls respect robots.txt and website access restrictions.
               </p>
             )}
             {create.error && <Note error>{create.error.message}</Note>}

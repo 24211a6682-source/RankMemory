@@ -264,11 +264,15 @@ class Audits(unittest.IsolatedAsyncioTestCase):
             generate.assert_awaited_once()
 
     @patch.dict("os.environ", RM_AUDIT_TARGET="https://different.example")
-    async def test_unapproved_target(self):
+    async def test_legacy_allowlist_does_not_block_registered_site(self):
         self.producer = HttpProducer("https://producer.example", "test")
-        with patch("services.intelligence.aiohttp.ClientSession") as session:
-            await self.call(403)
-            session.assert_not_called()
+        report = sample() | {"analyzed_at": datetime.now(UTC).isoformat()}
+        with patch.object(self.producer, "_request", side_effect=[
+            b'{"status":"ok","schema_version":"1.1.0"}', json.dumps(report).encode()
+        ]) as request:
+            score = await self.call(200)
+            self.assertEqual(score["adapter"], "real")
+            self.assertEqual(request.call_args.args[1]["target_url"], "https://acmecloud.io")
 
     async def test_atomic_failure(self):
         with patch("state.repository.Repository.log", side_effect=RuntimeError):

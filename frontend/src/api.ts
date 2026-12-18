@@ -230,7 +230,7 @@ export type ExecutionHistory = {
 };
 
 const messages: Record<string, string> = {
-  target_not_approved: "This domain is outside the approved crawl scope.",
+  target_not_approved: "The crawler rejected this target. Check the website hostname and server configuration.",
   target_not_configured: "The server needs an approved audit target.",
   fixture_not_available:
     "This server is in mock mode. Only the AcmeCloud fixture is available.",

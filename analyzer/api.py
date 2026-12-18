@@ -50,8 +50,7 @@ async def run(request: Request):
         job = Job.model_validate_json(raw)
         domain = url_domain(job.target_url)
         target(job.target_url, domain)
-        if (job.target_url != "https://" + domain or job.use_playwright_fallback
-                or domain not in os.environ.get("RM_ANALYZER_HOSTS", "").split(",")):
+        if job.target_url != "https://" + domain or job.use_playwright_fallback:
             raise Blocked()
     except (ValidationError, ValueError, TimeoutError):
         raise HTTPException(400, "INVALID_OR_BLOCKED_URL") from None

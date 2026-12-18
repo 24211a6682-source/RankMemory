@@ -46,7 +46,7 @@ Readiness checks the database and analyzer. Inference and retrieval require sepa
 
 ## Usage
 
-1. Sign in and choose an authorized workspace. Register the approved HTTPS origin. The deployed analyzer accepts only `https://example.com`.
+1. Sign in and choose an authorized workspace. Register the public HTTPS website. The crawler validates public DNS addresses and respects robots.txt.
 2. Run an audit and inspect the page evidence, source and unavailable metrics.
 3. Select GPT-OSS and **Without memory** for a Groq plan. Review the proposed change before approving.
 4. An owner can authorize isolated testing. Execute only a reversible action with a matching approval.
