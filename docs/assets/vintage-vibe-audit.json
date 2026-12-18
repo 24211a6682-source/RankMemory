@@ -1,0 +1,113 @@
+{
+  "analyzed_at": "2026-12-18T15:59:48.045566+00:00",
+  "domain": "vintagevibeevents.in",
+  "target": "https://vintagevibeevents.in",
+  "crawl": {
+    "fetch_engine": "aiohttp+bs4",
+    "pages_discovered": 12,
+    "pages_crawled": 3
+  },
+  "seo_score": 95,
+  "robots": {
+    "exists": true,
+    "allows_indexing": true,
+    "evidence": "robots.txt HTTP 200, wildcard rule for /"
+  },
+  "sitemap": {
+    "exists": true,
+    "url": "https://www.vintagevibeevents.in/sitemap.xml",
+    "url_count": 12
+  },
+  "pages": [
+    {
+      "url": "https://www.vintagevibeevents.in/",
+      "title": "Vintage Vibe Events | Wedding & Event Planners",
+      "title_length": 46,
+      "description_length": 208,
+      "canonical": "https://vintagevibeevents.in",
+      "open_graph_present": {
+        "og_title": true,
+        "og_description": true,
+        "og_image": true
+      },
+      "total_images": 13,
+      "images_missing_alt": 0,
+      "word_count": 913
+    },
+    {
+      "url": "https://www.vintagevibeevents.in/events",
+      "title": "Event Categories & Add-On Services — Vintage Vibe Events | Vintage Vibe Events",
+      "title_length": 78,
+      "description_length": 180,
+      "canonical": "https://vintagevibeevents.in/events",
+      "open_graph_present": {
+        "og_title": true,
+        "og_description": true,
+        "og_image": true
+      },
+      "total_images": 13,
+      "images_missing_alt": 0,
+      "word_count": 698
+    },
+    {
+      "url": "https://www.vintagevibeevents.in/work",
+      "title": "Portfolio Archive | Vintage Vibe Events",
+      "title_length": 39,
+      "description_length": 139,
+      "canonical": "https://vintagevibeevents.in/work",
+      "open_graph_present": {
+        "og_title": true,
+        "og_description": true,
+        "og_image": false
+      },
+      "total_images": 0,
+      "images_missing_alt": 0,
+      "word_count": 109
+    }
+  ],
+  "findings": [
+    {
+      "issue": "SEO-META-TITLE-ISSUE",
+      "page": "https://www.vintagevibeevents.in/events",
+      "title": "Missing or atypical title length",
+      "preview_operation": "set_page_title",
+      "reversible": true,
+      "proposed_title": "Event Categories & Add-On Services — Vintage Vibe Events"
+    },
+    {
+      "issue": "SEO-CONTENT-THIN",
+      "page": "https://www.vintagevibeevents.in/work",
+      "title": "Short page text",
+      "preview_operation": "advisory_only",
+      "reversible": false,
+      "proposed_title": null
+    }
+  ],
+  "source_availability": [
+    {
+      "module": "crawler_and_page_extractor",
+      "status": "success",
+      "origin": "live"
+    },
+    {
+      "module": "on_page_and_technical_seo",
+      "status": "success",
+      "origin": "live"
+    },
+    {
+      "module": "keyword_analysis",
+      "status": "success",
+      "origin": "live"
+    },
+    {
+      "module": "technical_performance",
+      "status": "unavailable",
+      "origin": "live"
+    },
+    {
+      "module": "ai_citation_analysis",
+      "status": "unavailable",
+      "origin": "live"
+    }
+  ]
+}
