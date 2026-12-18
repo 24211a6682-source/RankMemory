@@ -1,5 +1,11 @@
 import { ComparisonResults, type Comparison } from "./intelligence";
-import { SpotlightCard, CountUp, AnimatedListItem } from "./effects";
+import { CrawlCoverageChart, ScoreGauge, ScoreTrendChart } from "./charts";
+import {
+  SpotlightCard,
+  CountUp,
+  AnimatedList,
+  AnimatedListItem,
+} from "./effects";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,6 +22,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Gauge,
 } from "lucide-react";
 import {
   api,
@@ -46,90 +53,108 @@ export function Overview({
     (i) => filter === "all" || filter === i.severity,
   );
   const rate = s.citations.citation_rate;
+  const highCount = s.issues.filter((i) => i.severity === "high").length;
+
   return (
-    <>
-      <div className="metrics">
-        <div className="card ringcard">
-          <svg
-            viewBox="0 0 100 100"
-            role="img"
-            aria-label={"SEO score " + s.seo_score}
-          >
-            <circle cx="50" cy="50" r="42" stroke="#2b3544" />
-            <circle
-              cx="50"
-              cy="50"
-              r="42"
-              pathLength="100"
-              strokeDasharray={s.seo_score + " 100"}
-              stroke="var(--mint)"
-              strokeLinecap="round"
-              transform="rotate(-90 50 50)"
-            />
-            <text x="50" y="59" textAnchor="middle">
-              {s.seo_score}
-            </text>
-          </svg>
-          <div>
-            <h3>SEO score</h3>
-            <p>Out of 100</p>
-            <small>{s.methodology}</small>
-          </div>
+    <div className="bento-grid">
+      <CrawlCoverageChart
+        pages={s.pages}
+        pagesDiscovered={s.pages_discovered}
+        issues={s.issues}
+        technical={s.technical}
+      />
+      <ScoreGauge
+        score={s.seo_score}
+        methodology={s.methodology}
+        issues={s.issues}
+        pagesCrawled={s.pages_crawled}
+        sitemapCount={s.technical?.sitemap_xml?.url_count}
+        adapter={s.adapter}
+      />
+
+      <SpotlightCard className="bento-card span-3 kpi-card kpi-focal">
+        <div className="kpi-head">
+          <span>
+            <Gauge />
+            SEO health
+          </span>
+          <span className="kpi-chip">
+            {s.seo_score >= 85 ? "Strong" : s.seo_score >= 65 ? "Fair" : "Needs work"}
+          </span>
         </div>
-        {[
-          [
-            FileText,
-            "Pages analyzed",
-            s.pages_crawled,
-            (s.pages_discovered
-              ? s.pages_crawled + " of " + s.pages_discovered + " discovered · "
-              : "") +
-              s.metrics.total_word_count.toLocaleString() +
-              " words",
-          ],
-          [
-            TriangleAlert,
-            "Issues found",
-            s.issues.length,
-            s.issues.filter((i) => i.severity === "high").length +
-              " high priority",
-          ],
-          [
-            Quote,
-            "AI citation rate",
-            rate == null ? "—" : (100 * rate).toFixed(1) + "%",
-            rate == null
-              ? "Unavailable"
-              : s.citations.queries_tested_count + " queries",
-          ],
-        ].map(([Icon, label, v, n]) => {
-          const I = Icon as typeof FileText;
-          return (
-            <SpotlightCard className="card stat" key={String(label)}>
-              <h3>
-                <I />
-                {String(label)}
-              </h3>
-              <strong>
-                {typeof v === "number" && s.adapter === "real" ? (
-                  <CountUp value={v} />
-                ) : (
-                  String(v)
-                )}
-              </strong>
-              <p>{String(n)}</p>
-            </SpotlightCard>
-          );
-        })}
-      </div>
+        <strong className="kpi-val">
+          <CountUp value={s.seo_score} suffix="/100" />
+        </strong>
+        <p>Weighted · {s.methodology}</p>
+      </SpotlightCard>
+
+      <SpotlightCard className="bento-card span-3 kpi-card">
+        <div className="kpi-head">
+          <span>
+            <FileText />
+            Pages analyzed
+          </span>
+          <span className="kpi-chip cyan">
+            {s.pages_discovered ? `${s.pages_discovered} found` : "HTML"}
+          </span>
+        </div>
+        <strong className="kpi-val">
+          <CountUp value={s.pages_crawled} />
+        </strong>
+        <p>{s.metrics.total_word_count.toLocaleString()} words extracted</p>
+      </SpotlightCard>
+
+      <SpotlightCard className="bento-card span-3 kpi-card">
+        <div className="kpi-head">
+          <span>
+            <TriangleAlert />
+            Issues found
+          </span>
+          <span className={"kpi-chip " + (highCount ? "err" : "warn")}>
+            {highCount} high
+          </span>
+        </div>
+        <strong className="kpi-val">
+          <CountUp value={s.issues.length} />
+        </strong>
+        <p>Evidence-verified checks</p>
+      </SpotlightCard>
+
+      <SpotlightCard className="bento-card span-3 kpi-card">
+        <div className="kpi-head">
+          <span>
+            <Quote />
+            AI citation rate
+          </span>
+          <span className="kpi-chip">
+            {rate == null ? "Unmeasured" : "Tested"}
+          </span>
+        </div>
+        <strong className="kpi-val">
+          {rate == null ? "—" : <CountUp value={100 * rate} decimals={1} suffix="%" />}
+        </strong>
+        <p>
+          {rate == null
+            ? "External LLM probe disabled"
+            : s.citations.queries_tested_count + " queries checked"}
+        </p>
+      </SpotlightCard>
+
       {s.warnings.map((w) => (
-        <Note key={w}>{w}</Note>
+        <div className="span-12" key={w}>
+          <Note>{w}</Note>
+        </div>
       ))}
-      <div className="columns">
-        <section className="card">
-          <div className="sectionhead">
+
+      <section className="bento-card span-7">
+        <div className="card-head">
+          <div>
             <h2>Audit findings</h2>
+            <p>Prioritized on-page and technical evidence</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
             <select
+              className="pill-select"
               aria-label="Severity filter"
               value={filter}
               onChange={(e) => set(e.target.value)}
@@ -142,103 +167,183 @@ export function Overview({
               ))}
             </select>
           </div>
-          {!issues.length && <p>No matching issues.</p>}
-          {issues.map((i) => (
-            <details key={i.issue_id + i.affected_url}>
-              <summary>
-                <span className={"pill " + i.severity}>{i.severity}</span>
-                <span className="min-w-0">
-                  <strong>{i.title}</strong>
-                  <small className="block truncate">{i.affected_url}</small>
-                </span>
-                <ChevronDown className="ml-auto shrink-0" />
-              </summary>
-              <p>{i.evidence}</p>
-              <code>{i.issue_id}</code>
-            </details>
+        </div>
+        {!issues.length && (
+          <div className="empty-viz">
+            <p>No findings match the selected severity filter.</p>
+          </div>
+        )}
+        <AnimatedList>
+          {issues.map((i, idx) => (
+            <AnimatedListItem
+              key={i.issue_id + i.affected_url}
+              index={idx}
+              className="finding-row"
+            >
+              <details>
+                <summary>
+                  <span className={"pill " + i.severity}>{i.severity}</span>
+                  <span className="min-w-0">
+                    <strong>{i.title}</strong>
+                    <small className="block truncate">{i.affected_url}</small>
+                  </span>
+                  <ChevronDown className="ml-auto shrink-0" />
+                </summary>
+                <p>{i.evidence}</p>
+                <code>{i.issue_id}</code>
+              </details>
+            </AnimatedListItem>
           ))}
-          <button className="link mt-4" onClick={next}>
-            Review recommendations <ArrowUpRight />
-          </button>
-        </section>
-        <section className="card">
-          <h2>Top keywords</h2>
-          <p>Occurrences across analyzed pages</p>
-          {!s.keywords.length && <Note>No keywords available.</Note>}
-          {s.keywords.map((k) => (
-            <div className="keyword" key={k.keyword}>
-              <div className="flex justify-between">
-                <strong>{k.keyword}</strong>
-                <span>{k.frequency}</span>
-              </div>
-              <div className="track">
-                <div style={{ width: (100 * k.frequency) / top + "%" }} />
-              </div>
-              <small>
-                {k.search_intent} ·{" "}
-                {k.current_rank == null
-                  ? "Rank unavailable"
-                  : "Rank " + k.current_rank}
-              </small>
+        </AnimatedList>
+        <button className="secondary-pill mt-4" onClick={next}>
+          Review in Intelligence <ArrowUpRight />
+        </button>
+      </section>
+
+      <section className="bento-card span-5">
+        <div className="card-head">
+          <div>
+            <h2>Top keywords</h2>
+            <p>Observed frequencies across analyzed HTML</p>
+          </div>
+        </div>
+        {!s.keywords.length && <Note>No keywords available.</Note>}
+        {s.keywords.map((k) => (
+          <div className="keyword" key={k.keyword}>
+            <div className="flex justify-between items-center">
+              <strong>{k.keyword}</strong>
+              <span className="kw-count">{k.frequency}</span>
             </div>
-          ))}
-        </section>
-      </div>
+            <div className="track">
+              <div style={{ width: (100 * k.frequency) / top + "%" }} />
+            </div>
+            <small>
+              {k.search_intent} ·{" "}
+              {k.current_rank == null
+                ? "Rank unavailable"
+                : "Rank " + k.current_rank}
+            </small>
+          </div>
+        ))}
+      </section>
+
       {(s.technical || (s.pages && s.pages.length > 0)) && (
-        <section className="card mt-5" aria-label="Technical checks and crawled pages">
-          <div className="sectionhead flex-wrap">
+        <section
+          className="bento-card span-12"
+          aria-label="Technical checks and crawled pages"
+        >
+          <div className="card-head">
             <div>
               <h2>Technical &amp; page inventory</h2>
               <p>Observed HTTP status, metadata health, and indexability signals</p>
             </div>
             {s.technical && (
               <div className="checks">
-                <span className={"badge state " + (s.technical.https_enabled ? "good" : "bad")}>
+                <span
+                  className={
+                    "badge state " + (s.technical.https_enabled ? "good" : "bad")
+                  }
+                >
                   HTTPS {s.technical.https_enabled ? "OK" : "Missing"}
                 </span>
-                <span className={"badge state " + (s.technical.mobile_viewport_present ? "good" : "bad")}>
-                  Viewport {s.technical.mobile_viewport_present ? "OK" : "Missing"}
+                <span
+                  className={
+                    "badge state " +
+                    (s.technical.mobile_viewport_present ? "good" : "bad")
+                  }
+                >
+                  Viewport{" "}
+                  {s.technical.mobile_viewport_present ? "OK" : "Missing"}
                 </span>
-                <span className={"badge state " + (s.technical.robots_txt?.allows_indexing ? "good" : "waiting")}>
-                  robots.txt {s.technical.robots_txt?.exists ? (s.technical.robots_txt.allows_indexing ? "Allows /" : "Restricted") : "None"}
+                <span
+                  className={
+                    "badge state " +
+                    (s.technical.robots_txt?.allows_indexing
+                      ? "good"
+                      : "waiting")
+                  }
+                >
+                  robots.txt{" "}
+                  {s.technical.robots_txt?.exists
+                    ? s.technical.robots_txt.allows_indexing
+                      ? "Allows /"
+                      : "Restricted"
+                    : "None"}
                 </span>
-                <span className={"badge state " + (s.technical.sitemap_xml?.exists ? "good" : "neutral")}>
-                  Sitemap {s.technical.sitemap_xml?.exists ? `${s.technical.sitemap_xml.url_count ?? 0} URLs` : s.technical.sitemap_xml?.exists === false ? "Missing" : "Unchecked"}
+                <span
+                  className={
+                    "badge state " +
+                    (s.technical.sitemap_xml?.exists ? "good" : "neutral")
+                  }
+                >
+                  Sitemap{" "}
+                  {s.technical.sitemap_xml?.exists
+                    ? `${s.technical.sitemap_xml.url_count ?? 0} URLs`
+                    : s.technical.sitemap_xml?.exists === false
+                      ? "Missing"
+                      : "Unchecked"}
                 </span>
               </div>
             )}
           </div>
           {!!s.pages?.length && (
             <div className="page-list">
-              {s.pages.map((p) => (
-                <div className="page-row" key={p.url}>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className={"badge state " + (p.status_code >= 200 && p.status_code < 300 ? "good" : "bad")}>
-                        {p.status_code}
-                      </span>
-                      <strong className="truncate">{p.url}</strong>
-                      {p.is_homepage && <span className="pill">Root</span>}
+              {s.pages.map((p) => {
+                const segs = Math.max(
+                  1,
+                  Math.min(8, Math.round((p.word_count / 600) * 8)),
+                );
+                return (
+                  <div className="page-row" key={p.url}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={
+                            "badge state " +
+                            (p.status_code >= 200 && p.status_code < 300
+                              ? "good"
+                              : "bad")
+                          }
+                        >
+                          {p.status_code}
+                        </span>
+                        <strong className="truncate">{p.url}</strong>
+                        {p.is_homepage && <span className="pill">Root</span>}
+                      </div>
+                      <small className="block truncate mt-1">
+                        {p.title || "Missing <title>"}
+                      </small>
                     </div>
-                    <small className="block truncate mt-1">
-                      {p.title || "Missing <title>"}
-                    </small>
+                    <div className="seg-meter" aria-hidden="true" title={`${p.word_count} words`}>
+                      {Array.from({ length: 8 }, (_, idx) => (
+                        <span
+                          key={idx}
+                          className={idx < segs ? "seg-on" : "seg-off"}
+                        />
+                      ))}
+                    </div>
+                    <div className="page-stats">
+                      <span>{p.response_time_ms} ms</span>
+                      <span>Title {p.title_length} ch</span>
+                      <span>Desc {p.meta_description_length} ch</span>
+                      <span>{p.word_count} words</span>
+                      <span>{p.has_json_ld ? "JSON-LD" : "No schema"}</span>
+                    </div>
                   </div>
-                  <div className="page-stats">
-                    <span>{p.response_time_ms} ms</span>
-                    <span>Title {p.title_length} ch</span>
-                    <span>Desc {p.meta_description_length} ch</span>
-                    <span>{p.word_count} words</span>
-                    <span>{p.has_json_ld ? "JSON-LD" : "No schema"}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
       )}
-      <section className="card mt-5">
-        <h2>Source provenance</h2>
+
+      <section className="bento-card span-12">
+        <div className="card-head">
+          <div>
+            <h2>Source provenance</h2>
+            <p>Module-level execution telemetry and verification status</p>
+          </div>
+        </div>
         {s.sources.map((src, i) => (
           <details key={i}>
             <summary>
@@ -254,7 +359,7 @@ export function Overview({
           </details>
         ))}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -1114,67 +1219,78 @@ export function Timeline({
     enabled: false,
   });
   return (
-    <div className="columns">
-      <section className="card">
-        <h2 id="memory" tabIndex={-1}>
-          <Database />
-          Hindsight recall
-        </h2>
-        <p>
-          Relevant observations from this website’s test bank, ordered by date.
-          Recall may return only a subset.
-        </p>
-        <button
-          className="secondary my-4"
-          onClick={() => recall.refetch()}
-          disabled={recall.isFetching}
-        >
-          {recall.isFetching ? "Recalling…" : "Recall memories"}
-        </button>
-        {recall.isFetching && <Busy />}
-        {recall.error ? (
-          <Note error>{recall.error.message}</Note>
-        ) : recall.data?.length === 0 ? (
-          <Note>No matching memories with verified source metadata.</Note>
-        ) : (
-          recall.data?.map((m, i) => (
-            <AnimatedListItem
-              index={i}
-              key={[m.reference, m.date, m.text, i].join("|")}
-            >
-              <small>
-                {date(m.date)} · {m.mode}
-              </small>
-              <h3>
-                {pretty(m.kind)} · {m.reference}
-              </h3>
-              <p>{m.text}</p>
-            </AnimatedListItem>
-          ))
-        )}
-      </section>
-      <section className="card">
-        <h2>
-          <History />
-          Audit history
-        </h2>
-        <p>
-          Snapshot queue only. Outcome delivery is tracked under Executions.
-        </p>
-        {!items.length && <Note>No audits recorded.</Note>}
-        {items.map((i) => (
-          <button className="event" key={i.id} onClick={() => select(i.id)}>
-            <small>{date(i.observed_at)}</small>
-            <strong>
-              Score {i.score} · {i.mode}
-            </strong>
-            <small>
-              Audit queue · <Badge state={i.sync_status || "unavailable"} />
-            </small>
+      <div className="bento-grid">
+        <section className="bento-card span-12">
+          <div className="card-head">
+            <div>
+              <h2>Audit score trend</h2>
+              <p>Observed scores across recorded test snapshots</p>
+            </div>
+          </div>
+          <ScoreTrendChart items={items} />
+        </section>
+        <section className="bento-card span-7">
+          <h2 id="memory" tabIndex={-1}>
+            <Database />
+            Hindsight recall
+          </h2>
+          <p>
+            Relevant observations from this website’s test bank, ordered by date.
+            Recall may return only a subset.
+          </p>
+          <button
+            className="secondary-pill my-4"
+            onClick={() => recall.refetch()}
+            disabled={recall.isFetching}
+          >
+            {recall.isFetching ? "Recalling…" : "Recall memories"}
           </button>
-        ))}
-      </section>
-    </div>
+          {recall.isFetching && <Busy />}
+          {recall.error ? (
+            <Note error>{recall.error.message}</Note>
+          ) : recall.data?.length === 0 ? (
+            <Note>No matching memories with verified source metadata.</Note>
+          ) : (
+            <AnimatedList>
+              {recall.data?.map((m, i) => (
+                <AnimatedListItem
+                  index={i}
+                  key={[m.reference, m.date, m.text, i].join("|")}
+                >
+                  <small>
+                    {date(m.date)} · {m.mode}
+                  </small>
+                  <h3>
+                    {pretty(m.kind)} · {m.reference}
+                  </h3>
+                  <p>{m.text}</p>
+                </AnimatedListItem>
+              ))}
+            </AnimatedList>
+          )}
+        </section>
+        <section className="bento-card span-5">
+          <h2>
+            <History />
+            Audit history
+          </h2>
+          <p>
+            Snapshot queue only. Outcome delivery is tracked under Workflow.
+          </p>
+          {!items.length && <Note>No audits recorded.</Note>}
+          {items.map((i) => (
+            <button className="event" key={i.id} onClick={() => select(i.id)}>
+              <small>{date(i.observed_at)}</small>
+              <strong>
+                Score {i.score} · {i.mode}
+              </strong>
+              <small>
+                Audit queue · <Badge state={i.sync_status || "unavailable"} />
+              </small>
+            </button>
+          ))}
+        </section>
+      </div>
   );
 }
 

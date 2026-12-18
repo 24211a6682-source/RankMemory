@@ -12,9 +12,20 @@ Object.assign(globalThis, {
   window,
   document: window.document,
   location: window.location,
+  Element: window.Element,
   HTMLElement: window.HTMLElement,
+  SVGElement: window.SVGElement,
+  Node: window.Node,
+  getComputedStyle: window.getComputedStyle,
 });
-window.matchMedia = () => ({ matches: true });
+window.matchMedia = () => ({
+  matches: true,
+  media: "(prefers-reduced-motion: reduce)",
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+});
 registerHooks({
   resolve(name, ctx, next) {
     if (ctx.parentURL?.includes("/src/") && /^\.\/\w+$/.test(name))

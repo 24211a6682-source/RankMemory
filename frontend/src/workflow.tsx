@@ -74,6 +74,7 @@ export function Workflow({
             <button
               type="button"
               aria-current={pending === i ? "step" : undefined}
+              aria-label={`${title} milestone${done ? " (recorded)" : ""}`}
               className={done ? "recorded" : ""}
               onClick={() => {
                 go(target);

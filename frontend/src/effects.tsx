@@ -1,5 +1,6 @@
-// Lightweight TypeScript adaptations of React Bits patterns. See docs/refinement.md.
+// React Bits-inspired components powered by Motion with reduced-motion support.
 import { useEffect, useRef, type ReactNode } from "react";
+import { motion } from "motion/react";
 
 export function SpotlightCard({
   children,
@@ -28,78 +29,88 @@ export function SpotlightCard({
   );
 }
 
-export function CountUp({ value }: { value: number }) {
+export function CountUp({
+  value,
+  decimals = 0,
+  suffix = "",
+}: {
+  value: number;
+  decimals?: number;
+  suffix?: string;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (
       !el ||
       !Number.isFinite(value) ||
-      value <= 0 ||
+      value < 0 ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
     const start = performance.now();
     let frame: number;
     function tick(now: number) {
-      const progress = Math.min(1, Math.max(0, (now - start) / 380));
-      if (el)
-        el.textContent = String(
-          progress === 1
-            ? value
-            : Math.floor(value * (1 - (1 - progress) ** 3)),
-        );
+      const progress = Math.min(1, Math.max(0, (now - start) / 480));
+      const eased = 1 - (1 - progress) ** 3;
+      const current = progress === 1 ? value : value * eased;
+      if (el) {
+        el.textContent =
+          (decimals > 0
+            ? current.toFixed(decimals)
+            : Math.round(current).toLocaleString()) + suffix;
+      }
       if (progress < 1) frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [value]);
+  }, [value, decimals, suffix]);
+  const formatted =
+    (decimals > 0 ? value.toFixed(decimals) : value.toLocaleString()) + suffix;
   return (
     <>
       <span aria-hidden="true" ref={ref}>
-        {value}
+        {formatted}
       </span>
-      <span className="sr-only">{value}</span>
+      <span className="sr-only">{formatted}</span>
     </>
   );
 }
 
-export function BlurText({
-  text,
+export function AnimatedList({
+  children,
   className = "",
 }: {
-  text: string;
+  children: ReactNode;
   className?: string;
 }) {
-  return (
-    <span className={"blur-text " + className}>
-      {text.split(" ").map((word, index) => (
-        <span
-          key={index}
-          className="blur-word"
-          style={{ animationDelay: index * 45 + "ms" }}
-        >
-          {word}
-          {index < text.split(" ").length - 1 ? " " : ""}
-        </span>
-      ))}
-    </span>
-  );
+  return <div className={"animated-list " + className}>{children}</div>;
 }
 
 export function AnimatedListItem({
   children,
   index,
+  className = "event",
 }: {
   children: ReactNode;
   index: number;
+  className?: string;
 }) {
+  if (typeof Element === "undefined") {
+    return <div className={className}>{children}</div>;
+  }
   return (
-    <div
-      className="event arrival"
-      style={{ animationDelay: Math.min(index, 5) * 35 + "ms" }}
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.22,
+        delay: Math.min(index, 8) * 0.035,
+        ease: [0.22, 1, 0.36, 1],
+      }}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }

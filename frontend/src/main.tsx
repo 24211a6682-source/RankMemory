@@ -8,6 +8,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { MotionConfig, motion } from "motion/react";
 import {
   Layers3,
   ArrowRight,
@@ -23,7 +24,6 @@ import {
   Menu,
   X,
   LoaderCircle,
-  ChevronRight,
   Building2,
   ShieldCheck,
   PlayCircle,
@@ -51,20 +51,26 @@ const client = new QueryClient({
     mutations: { retry: false },
   },
 });
+
 function Brand() {
   return (
     <div className="brand">
-      <Layers3 />
-      RankMemory
+      <span className="brand-mark" aria-hidden="true">
+        <Layers3 />
+      </span>
+      <div>
+        <span className="brand-name">RankMemory</span>
+        <small className="brand-sub">SEO &amp; Memory Platform</small>
+      </div>
     </div>
   );
 }
 
 const nav = [
   ["Overview", LayoutDashboard],
-  ["Recommendations", Lightbulb],
-  ["Executions", PlayCircle],
-  ["Memory timeline", BrainCircuit],
+  ["Intelligence", Lightbulb],
+  ["Workflow", PlayCircle],
+  ["Memory", BrainCircuit],
   ["Comparison lab", FlaskConical],
 ] as const;
 
@@ -146,13 +152,12 @@ function Shell({ demo }: { demo: DemoSession }) {
         };
       }
       if (dialog === "delete-workspace" && workspace) {
+        const deletedId = workspace.id;
+        await cache.cancelQueries({ queryKey: [wsPath, "summary"] });
         return {
-          kind: "delete-ws",
-          ...(await api<{
-            deleted: boolean;
-            websites_removed: number;
-            audits_archived: number;
-          }>(wsPath, undefined, "DELETE")),
+          kind: "delete-ws" as const,
+          deletedId,
+          ...(await api<{ deleted: boolean }>(wsPath, undefined, "DELETE")),
         };
       }
       if (dialog === "website" && workspace) {
@@ -176,10 +181,15 @@ function Shell({ demo }: { demo: DemoSession }) {
         };
       }
       if (dialog === "delete-website" && workspace && website) {
+        const deletedSiteId = website.id;
+        await cache.cancelQueries({
+          queryKey: [sitesPath, deletedSiteId, "summary"],
+        });
         return {
-          kind: "delete-site",
-          ...(await api<{ removed: boolean; domain: string }>(
-            sitesPath + "/" + website.id,
+          kind: "delete-site" as const,
+          deletedSiteId,
+          ...(await api<{ removed: boolean }>(
+            sitesPath + "/" + deletedSiteId,
             undefined,
             "DELETE",
           )),
@@ -188,30 +198,50 @@ function Shell({ demo }: { demo: DemoSession }) {
       throw Error("Invalid action.");
     },
     onSuccess: async (res) => {
-      await Promise.all([
-        cache.invalidateQueries({ queryKey: [base] }),
-        workspace
-          ? cache.invalidateQueries({ queryKey: [sitesPath] })
-          : Promise.resolve(),
-      ]);
-      if (res.kind === "create-ws" && "id" in res) {
-        setWs(res.id);
-        setSite("");
-        setSaved("Workspace created.");
-      } else if (res.kind === "rename-ws") {
-        setSaved("Workspace renamed.");
-      } else if (res.kind === "delete-ws") {
+      if (res.kind === "delete-ws" && "deletedId" in res) {
+        cache.setQueryData<Space[]>([base], (old) =>
+          (old || []).filter((s) => s.id !== res.deletedId),
+        );
         setWs("");
         setSite("");
+        cache.removeQueries({
+          queryKey: [base + "/" + res.deletedId + "/websites"],
+        });
+        cache.removeQueries({ queryKey: [base + "/" + res.deletedId] });
+        await cache.invalidateQueries({ queryKey: [base] });
         setSaved("Workspace deleted and associated test data archived.");
-      } else if (res.kind === "create-site" && "id" in res) {
-        setSite(res.id);
-        setSaved("Website registered.");
-      } else if (res.kind === "edit-site") {
-        setSaved("Website details updated.");
-      } else if (res.kind === "delete-site") {
-        setSite("");
-        setSaved("Website removed and Hindsight test memory cleaned.");
+      } else {
+        if (res.kind === "delete-site" && "deletedSiteId" in res) {
+          cache.setQueryData<Sites>([sitesPath], (old) =>
+            old
+              ? {
+                  ...old,
+                  sites: old.sites.filter((s) => s.id !== res.deletedSiteId),
+                }
+              : old,
+          );
+          setSite("");
+        }
+        await Promise.all([
+          cache.invalidateQueries({ queryKey: [base] }),
+          workspace
+            ? cache.invalidateQueries({ queryKey: [sitesPath] })
+            : Promise.resolve(),
+        ]);
+        if (res.kind === "create-ws" && "id" in res) {
+          setWs(res.id);
+          setSite("");
+          setSaved("Workspace created.");
+        } else if (res.kind === "rename-ws") {
+          setSaved("Workspace renamed.");
+        } else if (res.kind === "create-site" && "id" in res) {
+          setSite(res.id);
+          setSaved("Website registered.");
+        } else if (res.kind === "edit-site") {
+          setSaved("Website details updated.");
+        } else if (res.kind === "delete-site") {
+          setSaved("Website removed and Hindsight test memory cleaned.");
+        }
       }
       setTab(0);
       setDialog("");
@@ -233,14 +263,11 @@ function Shell({ demo }: { demo: DemoSession }) {
 
   function openDialog(kind: DialogKind) {
     action.reset();
-    if (kind === "workspace") {
+    if (kind === "workspace" || kind === "website") {
       setFormValue("");
       setFormName("");
     } else if (kind === "rename-workspace") {
       setFormValue(workspace?.name || "");
-      setFormName("");
-    } else if (kind === "website") {
-      setFormValue("");
       setFormName("");
     } else if (kind === "edit-website" && website) {
       setFormValue("https://" + website.domain);
@@ -250,235 +277,234 @@ function Shell({ demo }: { demo: DemoSession }) {
   }
 
   const error = spaces.error || sites.error;
+
   return (
-    <div className="shell">
-      {open && (
-        <button
-          className="shade lg:hidden"
-          aria-label="Close navigation"
-          onClick={() => toggle(false)}
-        />
-      )}
-      <aside className={open ? "open" : ""}>
+    <div className="app-frame">
+      <header className="topbar">
         <Brand />
-        <div className="picker">
-          <Building2 />
-          <select
-            aria-label="Workspace"
-            disabled={!workspace}
-            value={workspace?.id || ""}
-            onChange={(e) => {
-              setWs(e.target.value);
-              setSite("");
-              setTab(0);
-              toggle(false);
-            }}
-          >
-            {!workspace && <option value="">No workspace</option>}
-            {spaces.data?.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="ws-actions" aria-label="Workspace actions">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="New workspace"
-            title="Create workspace"
-            onClick={() => openDialog("workspace")}
-          >
-            <Plus /> Create
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Rename workspace"
-            title="Rename workspace"
-            disabled={!workspace || !owner}
-            onClick={() => openDialog("rename-workspace")}
-          >
-            <Pencil /> Rename
-          </button>
-          <button
-            type="button"
-            className="icon-btn danger"
-            aria-label="Delete workspace"
-            title="Delete workspace"
-            disabled={!workspace || !owner}
-            onClick={() => openDialog("delete-workspace")}
-          >
-            <Trash2 /> Delete
-          </button>
-        </div>
-        <div className="eyebrow mt-6">Workspace</div>
-        <nav>
+        <nav className="pill-nav" aria-label="Primary navigation">
           {nav.map(([name, Icon], i) => (
             <button
-              className={i === tab ? "active" : ""}
               key={name}
+              type="button"
+              className={i === tab ? "nav-pill active" : "nav-pill"}
               onClick={() => {
                 setTab(i);
                 toggle(false);
               }}
             >
               <Icon />
-              {name}
+              <span>{name}</span>
             </button>
           ))}
         </nav>
-        <div className="eyebrow flex items-center justify-between mt-8">
-          Websites{" "}
-          {workspace && manage && (
-            <button aria-label="Add website" onClick={() => openDialog("website")}>
-              <Plus />
-            </button>
-          )}
+        <div className="topbar-right">
+          <span
+            className="demo-pill"
+            title={`Demo · ${demo.environment} sandbox`}
+            aria-label={`Demo · ${demo.environment} sandbox`}
+          >
+            <ShieldCheck />
+            <span>Demo sandbox</span>
+          </span>
+          <button
+            id="menu"
+            type="button"
+            className="mobile-menu-btn"
+            aria-expanded={open}
+            aria-label="Open navigation"
+            onClick={() => toggle(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
         </div>
-        <div className="siteList">
-          {workspace && sites.data && !sites.data.sites.length && (
-            <small className="block px-3 py-1">No websites registered yet.</small>
-          )}
-          {sites.data?.sites.map((s) => (
-            <div
-              key={s.id}
-              className={"site-item " + (website === s ? "selected" : "")}
+      </header>
+
+      {open && (
+        <nav className="mobile-nav" aria-label="Mobile navigation">
+          {nav.map(([name, Icon], i) => (
+            <button
+              key={name}
+              type="button"
+              className={i === tab ? "nav-pill active" : "nav-pill"}
+              onClick={() => {
+                setTab(i);
+                toggle(false);
+              }}
             >
-              <button
-                type="button"
-                className="site-select"
-                onClick={() => {
-                  setSite(s.id);
+              <Icon />
+              <span>{name}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <main className="page">
+        <section className="control-bar" aria-label="Workspace and website controls">
+          <div className="selector-cluster">
+            <div className="selector-pill">
+              <Building2 />
+              <select
+                aria-label="Workspace"
+                disabled={!workspace}
+                value={workspace?.id || ""}
+                onChange={(e) => {
+                  setWs(e.target.value);
+                  setSite("");
                   setTab(0);
-                  toggle(false);
                 }}
               >
-                <Globe2 />
-                <span className="min-w-0 text-left">
-                  <span className="block truncate">{s.name || s.domain}</span>
-                  {s.name && <small className="block truncate">{s.domain}</small>}
-                </span>
+                {!workspace && <option value="">No workspace</option>}
+                {spaces.data?.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="New workspace"
+                title="Create workspace"
+                onClick={() => openDialog("workspace")}
+              >
+                <Plus />
               </button>
-              {manage && website === s && (
-                <div className="site-item-actions">
-                  <button
-                    type="button"
-                    aria-label="Edit website details"
-                    title="Edit website details"
-                    onClick={() => openDialog("edit-website")}
-                  >
-                    <Pencil />
-                  </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label="Remove website"
-                    title="Remove website"
-                    onClick={() => openDialog("delete-website")}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                aria-label="Rename workspace"
+                title="Rename workspace"
+                disabled={!workspace || !owner}
+                onClick={() => openDialog("rename-workspace")}
+              >
+                <Pencil />
+              </button>
+              <button
+                type="button"
+                className="danger"
+                aria-label="Delete workspace"
+                title="Delete workspace"
+                disabled={!workspace || !owner}
+                onClick={() => openDialog("delete-workspace")}
+              >
+                <Trash2 />
+              </button>
             </div>
-          ))}
-        </div>
-        <div className="account">
-          <span className="avatar" aria-hidden="true">
-            <ShieldCheck />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate">Restricted Demo</div>
-            <small>
-              {sites.data?.role || "demo"} · {demo.environment} sandbox
-            </small>
-          </div>
-        </div>
-      </aside>
-      <main className="content">
-        <header>
-          <div className="lg:hidden">
-            <button
-              id="menu"
-              aria-expanded={open}
-              aria-label="Open navigation"
-              onClick={() => toggle(true)}
-            >
-              <Menu />
-            </button>
-          </div>
-          <span className="truncate">{workspace?.name || "RankMemory"}</span>
-          {website && (
-            <>
-              <ChevronRight />
-              <span className="truncate hidden sm:inline">
-                {website.name || website.domain}
-              </span>
-            </>
-          )}
-          <ChevronRight />
-          <strong>{nav[tab][0]}</strong>
-          <span className="badge ml-auto">
-            <ShieldCheck />
-            Demo · {demo.environment} sandbox
-          </span>
-        </header>
-        <div className="page">
-          {saved && (
-            <Note>
-              {saved} <button onClick={() => setSaved("")}>Dismiss</button>
-            </Note>
-          )}
-          {tab === 4 ? (
-            <Lab />
-          ) : error ? (
-            <Note error>
-              {error.message}{" "}
-              <button onClick={() => cache.invalidateQueries()}>Retry</button>
-            </Note>
-          ) : spaces.isPending || (workspace && sites.isPending) ? (
-            <Busy />
-          ) : !workspace || !website ? (
-            <div className="blank">
-              <Globe2 />
-              <h1>
-                {workspace ? "Add your first website" : "Create a workspace"}
-              </h1>
-              <p>
-                {workspace
-                  ? "Register a public HTTPS URL to run real SEO audits, generate grounded recommendations, and learn with Hindsight."
-                  : "Group your websites, audit snapshots, and Hindsight memory banks in one place."}
-              </p>
-              {!workspace || manage ? (
-                <button
-                  className="primary"
-                  onClick={() => openDialog(workspace ? "website" : "workspace")}
+
+            {workspace && (
+              <div className="selector-pill">
+                <Globe2 />
+                <select
+                  aria-label="Website"
+                  disabled={!sites.data?.sites.length}
+                  value={website?.id || ""}
+                  onChange={(e) => {
+                    setSite(e.target.value);
+                    setTab(0);
+                  }}
                 >
-                  <Plus />
-                  {workspace ? "Add website" : "Create workspace"}
-                </button>
-              ) : (
-                <Note>Ask a workspace manager to register a site.</Note>
-              )}
-            </div>
-          ) : (
-            <Site
-              key={sitesPath + website.id}
-              path={sitesPath + "/" + website.id}
-              domain={website.domain}
-              displayName={website.name}
-              tab={tab}
-              sites={sites.data!}
-              go={setTab}
-              manage={manage}
-              onEditSite={() => openDialog("edit-website")}
-              onDeleteSite={() => openDialog("delete-website")}
-            />
-          )}
-        </div>
+                  {!sites.data?.sites.length && (
+                    <option value="">No websites registered</option>
+                  )}
+                  {sites.data?.sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name ? `${s.name} (${s.domain})` : s.domain}
+                    </option>
+                  ))}
+                </select>
+                {manage && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Add website"
+                      title="Add website"
+                      onClick={() => openDialog("website")}
+                    >
+                      <Plus />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Edit website details"
+                      title="Edit website details"
+                      disabled={!website}
+                      onClick={() => openDialog("edit-website")}
+                    >
+                      <Pencil />
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      aria-label="Remove website"
+                      title="Remove website"
+                      disabled={!website}
+                      onClick={() => openDialog("delete-website")}
+                    >
+                      <Trash2 />
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {saved && (
+          <Note>
+            {saved} <button onClick={() => setSaved("")}>Dismiss</button>
+          </Note>
+        )}
+
+        {tab === 4 ? (
+          <motion.div
+            key="lab"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <Lab />
+          </motion.div>
+        ) : error ? (
+          <Note error>
+            {error.message}{" "}
+            <button onClick={() => cache.invalidateQueries()}>Retry</button>
+          </Note>
+        ) : spaces.isPending || (workspace && sites.isPending) ? (
+          <Busy />
+        ) : !workspace || !website ? (
+          <div className="bento-card blank">
+            <Globe2 />
+            <h1>
+              {workspace ? "Add your first website" : "Create a workspace"}
+            </h1>
+            <p>
+              {workspace
+                ? "Register a public HTTPS URL to run real SEO audits, generate grounded recommendations, and learn with Hindsight."
+                : "Group your websites, audit snapshots, and Hindsight memory banks in one place."}
+            </p>
+            {!workspace || manage ? (
+              <button
+                className="primary-pill"
+                onClick={() => openDialog(workspace ? "website" : "workspace")}
+              >
+                <Plus />
+                {workspace ? "Add website" : "Create workspace"}
+              </button>
+            ) : (
+              <Note>Ask a workspace manager to register a site.</Note>
+            )}
+          </div>
+        ) : (
+          <Site
+            key={sitesPath + website.id}
+            path={sitesPath + "/" + website.id}
+            domain={website.domain}
+            displayName={website.name}
+            tab={tab}
+            sites={sites.data!}
+            go={setTab}
+          />
+        )}
       </main>
+
       {dialog && (
         <dialog
           className="overlay"
@@ -490,13 +516,13 @@ function Shell({ demo }: { demo: DemoSession }) {
           }}
         >
           <form
-            className="card modal"
+            className="bento-card modal"
             onSubmit={(e) => {
               e.preventDefault();
               action.mutate();
             }}
           >
-            <div className="flex justify-between">
+            <div className="card-head">
               <h2>
                 {dialog === "workspace"
                   ? "Create workspace"
@@ -512,6 +538,7 @@ function Shell({ demo }: { demo: DemoSession }) {
               </h2>
               <button
                 type="button"
+                className="close-btn"
                 aria-label="Close"
                 disabled={action.isPending}
                 onClick={() => setDialog("")}
@@ -557,7 +584,7 @@ function Shell({ demo }: { demo: DemoSession }) {
                     required
                   />
                 </label>
-                <p>
+                <p className="mt-3">
                   {dialog === "edit-website"
                     ? "Display labels update anytime. Domains with recorded audits are locked to preserve Hindsight bank lineage."
                     : "Registration uses the public HTTPS hostname from your URL and prevents duplicates within the same workspace."}
@@ -565,7 +592,7 @@ function Shell({ demo }: { demo: DemoSession }) {
               </>
             )}
             {dialog === "delete-workspace" && (
-              <div className="mt-4">
+              <div className="mt-3">
                 <p>
                   Deleting <strong>{workspace?.name}</strong> archives the workspace and cleans up associated test Hindsight banks.
                 </p>
@@ -580,13 +607,13 @@ function Shell({ demo }: { demo: DemoSession }) {
                         wsSummary.data.executions_count +
                         wsSummary.data.outcomes_count}
                     </strong>{" "}
-                    historical records (recommendations, executions, outcomes).
+                    historical records.
                   </Note>
                 ) : null}
               </div>
             )}
             {dialog === "delete-website" && (
-              <div className="mt-4">
+              <div className="mt-3">
                 <p>
                   Removing <strong>{website?.domain}</strong> archives its snapshots and deletes its isolated test Hindsight memory bank.
                 </p>
@@ -607,10 +634,10 @@ function Shell({ demo }: { demo: DemoSession }) {
               </div>
             )}
             {action.error && <Note error>{action.error.message}</Note>}
-            <div className="flex gap-2 justify-end mt-5">
+            <div className="modal-actions">
               <button
                 type="button"
-                className="secondary"
+                className="secondary-pill"
                 disabled={action.isPending}
                 onClick={() => setDialog("")}
               >
@@ -618,9 +645,15 @@ function Shell({ demo }: { demo: DemoSession }) {
               </button>
               <button
                 className={
-                  dialog.startsWith("delete") ? "primary danger-btn" : "primary"
+                  dialog.startsWith("delete")
+                    ? "primary-pill danger-pill"
+                    : "primary-pill"
                 }
-                disabled={action.isPending}
+                disabled={
+                  action.isPending ||
+                  (dialog === "delete-workspace" && wsSummary.isLoading) ||
+                  (dialog === "delete-website" && siteSummary.isLoading)
+                }
               >
                 {action.isPending
                   ? "Working…"
@@ -646,9 +679,6 @@ function Site({
   tab,
   sites,
   go,
-  manage,
-  onEditSite,
-  onDeleteSite,
 }: {
   path: string;
   domain: string;
@@ -656,9 +686,6 @@ function Site({
   tab: number;
   sites: Sites;
   go: (n: number) => void;
-  manage: boolean;
-  onEditSite: () => void;
-  onDeleteSite: () => void;
 }) {
   const [chosen, choose] = useState("");
   const [maxPages, setMaxPages] = useState(3);
@@ -687,12 +714,12 @@ function Site({
   const analyst = sites.role !== "viewer";
   return (
     <>
-      <div className="heading">
+      <div className="hero-row">
         <div>
           <h1 id="audit" tabIndex={-1}>
             {displayName || domain}
           </h1>
-          <p>
+          <p className="hero-sub">
             {displayName ? domain + " · " : ""}
             {score.data
               ? "Audited " +
@@ -701,32 +728,13 @@ function Site({
                 score.data.adapter +
                 " / " +
                 score.data.data_mode
-              : "Website intelligence"}
+              : "Real-time SEO crawl, recommendations & Hindsight learning"}
           </p>
         </div>
-        <div className="flex gap-2 flex-wrap items-center">
-          {manage && (
-            <>
-              <button
-                type="button"
-                className="secondary"
-                aria-label="Edit selected website"
-                onClick={onEditSite}
-              >
-                <Pencil /> Edit
-              </button>
-              <button
-                type="button"
-                className="secondary danger"
-                aria-label="Remove selected website"
-                onClick={onDeleteSite}
-              >
-                <Trash2 /> Remove
-              </button>
-            </>
-          )}
+        <div className="hero-actions">
           {history.data && history.data.length > 1 && (
             <select
+              className="pill-select"
               aria-label="Audit date"
               value={id}
               onChange={(e) => choose(e.target.value)}
@@ -739,9 +747,10 @@ function Site({
             </select>
           )}
           {analyst && (
-            <div className="flex gap-2 items-center">
+            <>
               {sites.audit_mode === "real" && (
                 <select
+                  className="pill-select"
                   aria-label="Crawl pages"
                   value={maxPages}
                   disabled={audit.isPending}
@@ -753,7 +762,7 @@ function Site({
                 </select>
               )}
               <button
-                className="primary"
+                className="primary-pill"
                 disabled={audit.isPending}
                 onClick={() => audit.mutate()}
               >
@@ -768,58 +777,68 @@ function Site({
                     ? "Run audit"
                     : "Run mock audit"}
               </button>
-            </div>
+            </>
           )}
         </div>
       </div>
+
       <Workflow path={path} id={score.data?.audit_id} tab={tab} go={go} />
       {audit.isPending && <Busy />}
       {audit.isSuccess && audit.data.audit_id === id && (
         <Note>Audit saved in test storage.</Note>
       )}
       {audit.error && <Note error>{audit.error.message}</Note>}
-      <div id="panel" tabIndex={-1} />{" "}
+      <div id="panel" tabIndex={-1} />
       {history.error ? (
         <Note error>{history.error.message}</Note>
       ) : history.isLoading ? (
         <Busy />
-      ) : tab === 2 ? (
-        <Executions
-          sitePath={path}
-          role={sites.role}
-          manage={["admin", "owner"].includes(sites.role)}
-        />
-      ) : tab === 3 ? (
-        <Timeline
-          path={path}
-          items={history.data || []}
-          select={(k) => {
-            choose(k);
-            go(0);
-          }}
-        />
-      ) : !id ? (
-        <Note>
-          {analyst
-            ? "No snapshots yet. Run an audit to see scores and issues."
-            : "No snapshots yet. Ask an analyst to run an audit."}
-        </Note>
-      ) : score.error ? (
-        <Note error>{score.error.message}</Note>
-      ) : !score.data ? (
-        <Busy />
-      ) : tab === 1 ? (
-        <Recommendations
-          key={item}
-          sitePath={path}
-          path={item}
-          score={score.data}
-          analyst={analyst}
-          manage={["admin", "owner"].includes(sites.role)}
-          mode={sites.preview_mode}
-        />
       ) : (
-        <Overview score={score.data} next={() => go(1)} />
+        <motion.div
+          key={tab + "-" + (id || "empty")}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          {tab === 2 ? (
+            <Executions
+              sitePath={path}
+              role={sites.role}
+              manage={["admin", "owner"].includes(sites.role)}
+            />
+          ) : tab === 3 ? (
+            <Timeline
+              path={path}
+              items={history.data || []}
+              select={(k) => {
+                choose(k);
+                go(0);
+              }}
+            />
+          ) : !id ? (
+            <Note>
+              {analyst
+                ? "No snapshots yet. Run an audit to inspect scores, crawled pages, and recommendations."
+                : "No snapshots yet. Ask an analyst to run an audit."}
+            </Note>
+          ) : score.error ? (
+            <Note error>{score.error.message}</Note>
+          ) : !score.data ? (
+            <Busy />
+          ) : tab === 1 ? (
+            <Recommendations
+              key={item}
+              sitePath={path}
+              path={item}
+              score={score.data}
+              analyst={analyst}
+              manage={["admin", "owner"].includes(sites.role)}
+              mode={sites.preview_mode}
+            />
+          ) : (
+            <Overview score={score.data} next={() => go(1)} />
+          )}
+        </motion.div>
       )}
     </>
   );
@@ -853,20 +872,25 @@ function App() {
     );
   return <Shell demo={demo.data} />;
 }
+
 createRoot(document.getElementById("root")!).render(
-  <QueryClientProvider client={client}>
-    {location.pathname.replace(/\/$/, "") === "/comparison" ? (
-      <main className="publicLab">
-        <nav aria-label="Public navigation">
-          <Brand />
-          <a href="/">Return to RankMemory</a>
-        </nav>
-        <Lab />
-      </main>
-    ) : (
-      <App />
-    )}
-  </QueryClientProvider>,
+  <MotionConfig reducedMotion="user">
+    <QueryClientProvider client={client}>
+      {location.pathname.replace(/\/$/, "") === "/comparison" ? (
+        <main className="publicLab">
+          <nav aria-label="Public navigation">
+            <Brand />
+            <a className="secondary-pill" href="/">
+              Return to RankMemory
+            </a>
+          </nav>
+          <Lab />
+        </main>
+      ) : (
+        <App />
+      )}
+    </QueryClientProvider>
+  </MotionConfig>,
 );
 
 function openModal(el: HTMLDialogElement | null) {
