@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 export function Note({
@@ -17,10 +18,17 @@ export function Note({
   );
 }
 export function Busy() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <Note>
       <LoaderCircle className="animate-spin inline mr-2" />
-      Loading…
+      {slow
+        ? "Still waiting. Render may be waking up. Keep this page open."
+        : "Loading…"}
     </Note>
   );
 }

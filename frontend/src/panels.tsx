@@ -1,3 +1,4 @@
+import { SpotlightCard, CountUp, AnimatedListItem } from "./effects";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -99,14 +100,20 @@ export function Overview({
         ].map(([Icon, label, v, n]) => {
           const I = Icon as typeof FileText;
           return (
-            <div className="card stat" key={String(label)}>
+            <SpotlightCard className="card stat" key={String(label)}>
               <h3>
                 <I />
                 {String(label)}
               </h3>
-              <strong>{String(v)}</strong>
+              <strong>
+                {typeof v === "number" && s.adapter === "real" ? (
+                  <CountUp value={v} />
+                ) : (
+                  String(v)
+                )}
+              </strong>
               <p>{String(n)}</p>
-            </div>
+            </SpotlightCard>
           );
         })}
       </div>
@@ -282,10 +289,15 @@ export function Recommendations({
     <section>
       <div className="card sectionhead flex-wrap">
         <div>
-          <h2>Action plans &amp; approvals</h2>
+          <h2 id="plan" tabIndex={-1}>
+            Action plans &amp; approvals
+          </h2>
           <p>
-            Isolated test adapter · {mode === "groq" ? "Groq" : "Local rules"} ·
-            Canonical hash verification
+            Isolated test adapter ·{" "}
+            {mode === "groq"
+              ? "Groq enabled · See model on each plan"
+              : "Local rules"}{" "}
+            · Canonical hash verification
           </p>
         </div>
         {analyst && (
@@ -331,6 +343,7 @@ export function Recommendations({
       ) : (
         notice && <Note>{notice}</Note>
       )}
+      {createPlan.isPending && <Busy />}
       {plans.isLoading && <Busy />}
       {plans.isSuccess && !items.length && !!score.issues.length && (
         <Note>
@@ -338,7 +351,7 @@ export function Recommendations({
           plan.
         </Note>
       )}
-      {items.map((item) => {
+      {items.map((item, index) => {
         const p = item.proposal;
         const change = p.change;
         const expired =
@@ -347,7 +360,12 @@ export function Recommendations({
         const busy =
           createPlan.isPending || decide.isPending || execute.isPending;
         return (
-          <section className="card mt-4" key={item.recommendation_id}>
+          <section
+            id={index === 0 ? "approval" : undefined}
+            tabIndex={-1}
+            className="card mt-4"
+            key={item.recommendation_id}
+          >
             <div className="sectionhead flex-wrap">
               <div className="flex items-center gap-3 flex-wrap">
                 <span className={"pill " + p.priority}>{p.priority}</span>
@@ -620,7 +638,7 @@ export function Executions({
       <section className="card">
         <div className="sectionhead flex-wrap">
           <div>
-            <h2>
+            <h2 id="execution" tabIndex={-1}>
               <ShieldCheck />
               Ownership &amp; execution authority
             </h2>
@@ -676,12 +694,18 @@ export function Executions({
 
       <div className="columns mt-5">
         <section className="card">
-          <h2>Execution history</h2>
+          <h2 id="outcome" tabIndex={-1}>
+            Execution history
+          </h2>
+          <p>
+            Record synthetic outcomes on applied tests below. No live website is
+            changed.
+          </p>
           <p>Controlled isolated-test changes with idempotency and rollback</p>
           {!history.data?.executions.length && (
             <Note>No executions recorded for this website yet.</Note>
           )}
-          {history.data?.executions.map((e) => {
+          {history.data?.executions.map((e, index) => {
             const draft = drafts[e.execution_id] || blank;
             const update = (key: keyof typeof blank, value: string) =>
               setDrafts((all) => ({
@@ -692,7 +716,7 @@ export function Executions({
                 },
               }));
             return (
-              <div className="event" key={e.execution_id}>
+              <AnimatedListItem index={index} key={e.execution_id}>
                 <div className="sectionhead">
                   <strong>
                     Isolated test · <Badge state={e.status} />
@@ -826,7 +850,7 @@ export function Executions({
                     </button>
                   </div>
                 )}
-              </div>
+              </AnimatedListItem>
             );
           })}
         </section>
@@ -943,7 +967,7 @@ export function Timeline({
   return (
     <div className="columns">
       <section className="card">
-        <h2>
+        <h2 id="memory" tabIndex={-1}>
           <Database />
           Hindsight recall
         </h2>
@@ -958,13 +982,17 @@ export function Timeline({
         >
           {recall.isFetching ? "Recalling…" : "Recall memories"}
         </button>
+        {recall.isFetching && <Busy />}
         {recall.error ? (
           <Note error>{recall.error.message}</Note>
         ) : recall.data?.length === 0 ? (
           <Note>No matching memories with verified source metadata.</Note>
         ) : (
           recall.data?.map((m, i) => (
-            <div className="event" key={i}>
+            <AnimatedListItem
+              index={i}
+              key={[m.reference, m.date, m.text, i].join("|")}
+            >
               <small>
                 {date(m.date)} · {m.mode}
               </small>
@@ -972,7 +1000,7 @@ export function Timeline({
                 {pretty(m.kind)} · {m.reference}
               </h3>
               <p>{m.text}</p>
-            </div>
+            </AnimatedListItem>
           ))
         )}
       </section>
@@ -1065,7 +1093,7 @@ export function Lab() {
               {run.arms.map((arm) => {
                 const d = arm.decisions?.[i];
                 return (
-                  <div key={arm.arm}>
+                  <SpotlightCard key={arm.arm}>
                     <small>{labels[arm.arm]}</small>
                     {d ? (
                       <>
@@ -1081,7 +1109,7 @@ export function Lab() {
                     ) : (
                       <p>Rejected · {pretty(arm.error || "unavailable")}</p>
                     )}
-                  </div>
+                  </SpotlightCard>
                 );
               })}
             </div>

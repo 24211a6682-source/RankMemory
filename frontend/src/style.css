@@ -518,17 +518,18 @@ details[open] {
   width: 100%;
 }
 .shade,
-.overlay {
+.overlay::backdrop {
   position: fixed;
   inset: 0;
   background: #03070cd9;
   z-index: 4;
 }
 .overlay {
-  display: grid;
-  place-items: center;
-  z-index: 8;
-  padding: 16px;
+  margin: auto;
+  color: inherit;
+  background: transparent;
+  width: min(440px, 94vw);
+  max-height: 90dvh;
 }
 .modal {
   width: min(100%, 440px);
@@ -715,5 +716,91 @@ details[open] {
   .login .intro > div {
     max-width: 380px;
     margin-inline: auto;
+  }
+}
+
+.workflow {
+  position: sticky;
+  top: 0;
+  background: #101c28;
+  z-index: 2;
+  padding: 12px;
+  border-radius: 14px;
+  margin: 16px 0;
+  border: 1px solid #35495b;
+}
+.workflow ol {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+}
+.workflow button {
+  width: 100%;
+  font-size: 0.84rem;
+  min-height: 44px;
+  gap: 5px;
+  padding: 4px;
+}
+.workflow .recorded {
+  color: #7beaca;
+}
+.workflow [aria-current] {
+  border: 1px solid #7beaca;
+}
+:focus-visible {
+  outline: 2px solid #98ffe4;
+  outline-offset: 2px;
+}
+.content :is(button, input, select, textarea, [tabindex]) {
+  scroll-margin-top: 180px;
+}
+@media (max-width: 1060px) {
+  .workflow ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .content :is(button, input, select, textarea, [tabindex]) {
+    scroll-margin-top: 230px;
+  }
+}
+@media (max-width: 540px) {
+  .workflow {
+    padding: 6px;
+  }
+  .workflow button {
+    font-size: 0.75rem;
+    flex-direction: column;
+    gap: 0;
+  }
+  .workflow small {
+    font-size: 0.73rem;
+  }
+}
+@media (max-height: 650px) {
+  .workflow {
+    position: static;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spotlight:hover {
+    background-image: radial-gradient(
+      200px circle at var(--light-x) var(--light-y),
+      #66ffc215,
+      transparent
+    );
+  }
+  .arrival {
+    animation: arrive 0.24s ease-out backwards;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0.55;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
   }
 }

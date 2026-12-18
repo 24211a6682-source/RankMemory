@@ -1,3 +1,4 @@
+import { Workflow } from "./workflow";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -245,6 +246,17 @@ function Shell({ session }: { session: Session }) {
       toggle(false);
     },
   });
+  useEffect(() => {
+    if (!open || dialog) return;
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        toggle(false);
+        document.getElementById("menu")?.focus();
+      }
+    }
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [open, dialog]);
   function modal(name: string) {
     create.reset();
     setDialog(name);
@@ -344,7 +356,12 @@ function Shell({ session }: { session: Session }) {
       <main className="content">
         <header>
           <div className="lg:hidden">
-            <button aria-label="Open navigation" onClick={() => toggle(true)}>
+            <button
+              id="menu"
+              aria-expanded={open}
+              aria-label="Open navigation"
+              onClick={() => toggle(true)}
+            >
               <Menu />
             </button>
           </div>
@@ -407,10 +424,18 @@ function Shell({ session }: { session: Session }) {
         </div>
       </main>
       {dialog && (
-        <div className="overlay">
+        <dialog
+          className="overlay"
+          aria-label={"New " + dialog}
+          ref={openModal}
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!create.isPending) setDialog("");
+          }}
+        >
           <form
             className="card modal"
-            role="dialog"
+
             aria-label={"New " + dialog}
             onSubmit={(e) => {
               e.preventDefault();
@@ -455,7 +480,7 @@ function Shell({ session }: { session: Session }) {
               <ArrowRight />
             </button>
           </form>
-        </div>
+        </dialog>
       )}
     </div>
   );
@@ -502,7 +527,9 @@ function Site({
     <>
       <div className="heading">
         <div>
-          <h1>{domain}</h1>
+          <h1 id="audit" tabIndex={-1}>
+            {domain}
+          </h1>
           <p>
             {score.data
               ? "Audited " +
@@ -548,10 +575,13 @@ function Site({
           )}
         </div>
       </div>
+      <Workflow path={path} id={score.data?.audit_id} tab={tab} go={go} />
+      {audit.isPending && <Busy />}
       {audit.isSuccess && audit.data.audit_id === id && (
         <Note>Audit saved in test storage.</Note>
       )}
       {audit.error && <Note error>{audit.error.message}</Note>}
+      <div id="panel" tabIndex={-1} />{" "}
       {history.error ? (
         <Note error>{history.error.message}</Note>
       ) : history.isLoading ? (
@@ -633,3 +663,14 @@ createRoot(document.getElementById("root")!).render(
     )}
   </QueryClientProvider>,
 );
+
+function openModal(el: HTMLDialogElement | null) {
+  if (!el) return;
+  const opener = document.activeElement;
+  el.showModal();
+  el.querySelector("input")?.focus();
+  return () => {
+    el.close();
+    if (opener instanceof HTMLElement) opener.focus();
+  };
+}

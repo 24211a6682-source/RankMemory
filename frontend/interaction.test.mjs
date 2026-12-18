@@ -122,6 +122,25 @@ render(Recommendations, {
 });
 await wait(() => mount.textContent.includes("No active proposals"));
 assert(!mount.textContent.includes("Wrong audit"));
+const { Workflow } = await import("./src/workflow.tsx");
+cache.setDefaultOptions({ queries: { staleTime: Infinity, gcTime: Infinity } });
+seed("plans", [
+  {
+    analysis_id: "audit1",
+    approval: { decision: "approved" },
+    execution: { execution_id: "one", status: "rolled_back" },
+  },
+]);
+seed("outcomes", [{ execution_id: "one", experiment_id: "exp" }]);
+seed("recall", [{ kind: "optimization_outcome", reference: "other" }]);
+render(Workflow, { path: "/test", id: "audit1", tab: 0, go: () => {} });
+await wait(() => mount.querySelectorAll(".recorded").length === 5);
+assert(mount.querySelector("[aria-current]").textContent.includes("Memory"));
+seed("recall", [{ kind: "optimization_outcome", reference: "exp" }]);
+await wait(() => mount.querySelectorAll(".recorded").length === 6);
+render(Workflow, { path: "/test", id: "audit2", tab: 0, go: () => {} });
+await wait(() => mount.querySelectorAll(".recorded").length === 1);
+console.log("PASS audit milestones and matching recall only");
 root.unmount();
 mount.remove();
 cache.clear();
