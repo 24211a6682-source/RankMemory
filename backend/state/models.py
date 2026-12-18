@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON, Boolean, CheckConstraint as Check, DateTime, Float, ForeignKey as FK,
-    ForeignKeyConstraint as Link, Index, Integer, String, UniqueConstraint as Unique, func,
+    ForeignKeyConstraint as Link, Index, Integer, String, UniqueConstraint as Unique, func, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column as col
 
@@ -50,9 +50,21 @@ class Website(Entity):
     __tablename__ = "websites"
     workspace_id: Mapped[UUID] = col(FK("workspaces.id"))
     domain: Mapped[str] = col(String(253))
+    name: Mapped[str | None] = col(String(120), nullable=True)
     active: Mapped[bool] = col(default=True)
-    __table_args__ = (Unique("workspace_id", "domain"), Unique("workspace_id", "id"),
-                      Check("domain = lower(trim(domain)) AND length(domain) > 0"))
+    __table_args__ = (
+        Unique("workspace_id", "id"),
+        Index(
+            "uq_websites_active_domain",
+            "workspace_id",
+            "domain",
+            unique=True,
+            postgresql_where=text("active"),
+            sqlite_where=text("active = 1"),
+        ),
+        Check("domain = lower(trim(domain)) AND length(domain) > 0"),
+        Check("name IS NULL OR length(trim(name)) > 0", name="ck_websites_name_nonempty"),
+    )
 
 
 class SiteEntity(Entity):

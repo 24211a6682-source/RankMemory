@@ -76,6 +76,26 @@ class MemoryService:
             raise RuntimeError("Hindsight returned an unexpected bank")
         return scope.bank_id
 
+    def delete_test_bank(self) -> bool:
+        """Delete only the scoped test bank when removing a website. Never deletes live banks."""
+        scope = self._scope
+        if (
+            scope is None
+            or not scope.test_mode
+            or scope.legacy_domain is not None
+            or not scope.bank_id.startswith("rm-v2-test-")
+        ):
+            raise PermissionError("Test bank scope required for cleanup")
+        from hindsight_client_api.exceptions import NotFoundException
+
+        try:
+            self._client.delete_bank(bank_id=scope.bank_id)
+            return True
+        except NotFoundException as exc:
+            if missing_bank(exc, scope.bank_id):
+                return True
+            raise
+
     def _route(self, domain: str, mode: DataMode, test_mode: bool | None) -> str:
         if test_mode is None:
             test_mode = self._scope.test_mode if self._scope else True

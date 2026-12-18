@@ -1,6 +1,3 @@
-import { createClient } from "@supabase/supabase-js";
-const url = import.meta.env.VITE_SUPABASE_URL || "";
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "";
 const rawApiBase = (import.meta.env.VITE_API_BASE_URL || "").trim();
 if (
   rawApiBase &&
@@ -9,22 +6,73 @@ if (
   throw Error("VITE_API_BASE_URL must be an HTTPS origin without a path.");
 }
 export const apiBase = rawApiBase;
-export const local =
-  import.meta.env.DEV &&
-  url === location.origin &&
-  location.hostname === "127.0.0.1";
-export const auth =
-  (local || /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) &&
-  key.startsWith("sb_publishable_")
-    ? createClient(url, key, { auth: { flowType: "pkce" } }).auth
-    : null;
+
+export type DemoSession = {
+  access_token: string;
+  token_type: "bearer";
+  expires_at: number;
+  mode: "demo";
+  restricted: boolean;
+  environment: "test";
+};
+
+let activeSession: DemoSession | null = null;
+let inflightSession: Promise<DemoSession> | null = null;
+
+export async function ensureDemoSession(force = false): Promise<DemoSession> {
+  const now = Math.floor(Date.now() / 1000);
+  if (!force && activeSession && activeSession.expires_at - 60 > now) {
+    return activeSession;
+  }
+  if (!force && inflightSession) return inflightSession;
+  inflightSession = (async () => {
+    const response = await fetch(apiBase + "/api/v1/demo-session", {
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) {
+      const code = (await response.json().catch(() => ({}))).error_code;
+      throw Error(
+        messages[code] || "Unable to establish restricted demo session.",
+      );
+    }
+    const session = (await response.json()) as DemoSession;
+    activeSession = session;
+    return session;
+  })();
+  try {
+    return await inflightSession;
+  } finally {
+    inflightSession = null;
+  }
+}
 
 export type Space = { id: string; name: string };
+export type WorkspaceSummary = {
+  id: string;
+  name: string;
+  websites_count: number;
+  audits_count: number;
+  recommendations_count: number;
+  executions_count: number;
+  outcomes_count: number;
+};
+export type WebsiteSummary = {
+  id: string;
+  domain: string;
+  name: string | null;
+  audits_count: number;
+  recommendations_count: number;
+  executions_count: number;
+  outcomes_count: number;
+};
 export type Sites = {
   role: string;
   audit_mode: string;
   preview_mode: string;
-  sites: { id: string; domain: string }[];
+  sites: { id: string; domain: string; name?: string }[];
 };
 export type HistoryItem = {
   id: string;
@@ -290,23 +338,36 @@ const messages: Record<string, string> = {
   execution_not_measurable: "Only applied or rolled-back executions can record outcomes.",
   evaluation_precedes_execution: "Evaluation timestamp cannot be earlier than execution.",
   invalid_outcome: "Check metric ranges and ensure evidence and source are filled.",
+  demo_session_unavailable: "Restricted demo session is currently unavailable.",
+  website_has_history:
+    "Websites with recorded audits cannot change domain; update the display label or add a new site.",
 };
-export async function api<T>(path: string, body?: object): Promise<T> {
-  const headers = new Headers();
-  if (path !== "/preview/learning") {
-    const session = (await auth?.getSession())?.data.session;
-    if (!session) throw Error("Sign in again to continue.");
-    headers.set("Authorization", "Bearer " + session.access_token);
+export async function api<T>(
+  path: string,
+  body?: object,
+  method?: "GET" | "POST" | "PATCH" | "DELETE",
+): Promise<T> {
+  const effectiveMethod = method || (body ? "POST" : "GET");
+  const send = async (forceRefresh = false) => {
+    const headers = new Headers();
+    if (path !== "/preview/learning") {
+      const session = await ensureDemoSession(forceRefresh);
+      headers.set("Authorization", "Bearer " + session.access_token);
+    }
+    if (body) headers.set("Content-Type", "application/json");
+    return fetch(apiBase + path, {
+      method: effectiveMethod,
+      body: body ? JSON.stringify(body) : undefined,
+      headers,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(130000),
+    });
+  };
+  let response = await send(false);
+  if (response.status === 401 && path !== "/preview/learning") {
+    response = await send(true);
   }
-  if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch(apiBase + path, {
-    method: body ? "POST" : "GET",
-    body: body ? JSON.stringify(body) : undefined,
-    headers,
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(130000),
-  });
   if (!response.ok) {
     const code = (await response.json().catch(() => ({}))).error_code;
     throw Error(
@@ -314,8 +375,10 @@ export async function api<T>(path: string, body?: object): Promise<T> {
         (response.status === 403
           ? "Access denied for this workspace or site."
           : response.status === 401
-            ? "Your session expired. Sign in again."
-            : code?.replaceAll("_", " ") || "Request failed. Try again."),
+            ? "Demo session expired and could not be renewed."
+            : response.status === 409
+              ? "This record already exists or conflicts with stored data."
+              : code?.replaceAll("_", " ") || "Request failed. Try again."),
     );
   }
   return response.json();

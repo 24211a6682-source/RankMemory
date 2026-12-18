@@ -17,8 +17,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from services.intelligence import Failure, Options, Producer, configured
 from services import execution_routes, grounded, preview
 from services.dashboard import router
+from state.auth import demo_sessions
 from state.database import setting
-from state.dependencies import application, runtime_engine
+from state.dependencies import application, application_for_token, runtime_engine
 from state.service import Application, Conflict
 
 
@@ -49,7 +50,7 @@ def configure_cors(target: FastAPI, raw: str | None = None) -> list[str]:
             CORSMiddleware,
             allow_origins=origins,
             allow_credentials=False,
-            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type"],
             max_age=600,
         )
@@ -71,6 +72,21 @@ def health():
         "audit_mode": os.getenv("RM_AUDIT_MODE", "mock"),
         "preview_mode": os.getenv("RM_PREVIEW_MODE", "mock"),
     }
+
+
+@app.post("/api/v1/demo-session", include_in_schema=False)
+def create_demo_session():
+    try:
+        session = demo_sessions().issue()
+        client = Application(runtime_engine(), demo_sessions().verify(session["access_token"]))
+        client.resolve()
+        if not client.workspaces():
+            client.create_workspace("Demo Workspace")
+    except PermissionError:
+        return JSONResponse({"error_code": "demo_session_unavailable"}, status_code=403)
+    except Exception:
+        return JSONResponse({"error_code": "demo_session_unavailable"}, status_code=503)
+    return JSONResponse(session, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health/ready", include_in_schema=False)

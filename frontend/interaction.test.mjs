@@ -266,6 +266,8 @@ for (const text of [
   "Hindsight",
 ])
   assert(document.body.textContent.includes(text));
+assert(!document.body.textContent.includes("Welcome back"));
+assert(!document.body.textContent.includes("Sign out"));
 const selector = field("Recording");
 selector.value = "1";
 selector.dispatchEvent(new window.Event("change", { bubbles: true }));

@@ -871,6 +871,79 @@ details[open] {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.ws-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: -18px;
+  margin-bottom: 12px;
+}
+.icon-btn {
+  justify-content: center;
+  padding: 7px 6px;
+  font-size: 0.76rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #131d2a;
+  color: var(--muted);
+  gap: 5px;
+}
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.icon-btn:hover:not(:disabled) {
+  border-color: #3a4c63;
+  color: #eef2f9;
+}
+.danger:hover:not(:disabled) {
+  color: #ffb7ad;
+  border-color: #693842;
+}
+.danger-btn {
+  background: #ffb7ad;
+  color: #3a111a;
+}
+.danger-btn:hover:not(:disabled) {
+  background: #ffd1cb;
+  color: #3a111a;
+}
+.site-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9px;
+  margin-bottom: 4px;
+}
+.site-item.selected {
+  background: #1b2534;
+}
+.site-select {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+  background: transparent;
+}
+.site-item.selected .site-select {
+  color: #f4f7fc;
+}
+.site-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+.site-item-actions button {
+  padding: 6px;
+  border-radius: 6px;
+  color: var(--muted);
+  width: auto;
+  margin-bottom: 0;
+}
+.site-item-actions svg {
+  width: 14px;
+  height: 14px;
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-spin {
     animation: none;

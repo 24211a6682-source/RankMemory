@@ -44,6 +44,7 @@ class Workspace(Resource):
 
 class Website(Resource):
     domain: str
+    name: str | None = None
 
     @field_validator("domain")
     @classmethod

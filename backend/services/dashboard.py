@@ -28,6 +28,22 @@ class WorkspaceInput(BaseModel):
 class SiteInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     url: str = Field(max_length=300)
+    name: str | None = Field(default=None, max_length=120)
+
+
+class SiteUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: str | None = Field(default=None, max_length=120)
+    url: str | None = Field(default=None, max_length=300)
+
+
+def _valid_origin(raw: str) -> None:
+    try:
+        domain = url_domain(raw)
+        if raw not in ("https://" + domain, "https://" + domain + "/"):
+            raise ValueError()
+    except ValueError:
+        raise Failure(422, "https_origin_required") from None
 
 
 @router.get("")
@@ -40,23 +56,59 @@ def create(body: WorkspaceInput, client: Application = Depends(application)):
     return dict(id=client.create_workspace(body.name))
 
 
+@router.get("/{workspace_id}/summary")
+def workspace_summary(workspace_id: UUID, client: Application = Depends(application)):
+    return client.workspace_summary(workspace_id)
+
+
+@router.patch("/{workspace_id}")
+def rename_workspace(workspace_id: UUID, body: WorkspaceInput, client: Application = Depends(application)):
+    return dict(id=workspace_id, name=client.rename_workspace(workspace_id, body.name))
+
+
+@router.delete("/{workspace_id}")
+def remove_workspace(workspace_id: UUID, client: Application = Depends(application)):
+    return client.delete_workspace(workspace_id)
+
+
 @router.get(SITES)
 def websites(workspace_id: UUID, client: Application = Depends(application)):
     role = client.role(workspace_id)
     return dict(role=role, audit_mode=os.getenv("RM_AUDIT_MODE", "mock"),
                 preview_mode=os.getenv("RM_PREVIEW_MODE", "mock"),
-                sites=[dict(id=k, domain=n) for k, n in client.sites(workspace_id)])
+                sites=[dict(id=s["id"], domain=s["domain"],
+                            **({"name": s["name"]} if s["name"] is not None else {}))
+                       for s in client.site_entries(workspace_id)])
 
 
 @router.post(SITES, status_code=201)
 def register(workspace_id: UUID, body: SiteInput, client: Application = Depends(application)):
-    try:
-        domain = url_domain(body.url)
-        if body.url not in ("https://" + domain, "https://" + domain + "/"):
-            raise ValueError()
-    except ValueError:
-        raise Failure(422, "https_origin_required") from None
-    return dict(id=client.register(workspace_id, body.url))
+    _valid_origin(body.url)
+    return dict(id=client.register(workspace_id, body.url, name=body.name))
+
+
+@router.get(SITE + "/summary")
+def site_summary(workspace_id: UUID, website_id: UUID, client: Application = Depends(application)):
+    return client.website_summary(workspace_id, website_id)
+
+
+@router.patch(SITE)
+def update_website(workspace_id: UUID, website_id: UUID, body: SiteUpdateInput,
+                   client: Application = Depends(application)):
+    if body.url is not None:
+        _valid_origin(body.url)
+    return client.update_website(
+        workspace_id,
+        website_id,
+        name=body.name,
+        name_set="name" in body.model_fields_set,
+        url=body.url,
+    )
+
+
+@router.delete(SITE)
+def remove_website(workspace_id: UUID, website_id: UUID, client: Application = Depends(application)):
+    return client.remove_website(workspace_id, website_id)
 
 
 @router.get(SITE + "/audits")

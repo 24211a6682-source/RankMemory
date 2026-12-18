@@ -1,6 +1,5 @@
-import { BlurText } from "./effects";
 import { Workflow } from "./workflow";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   QueryClient,
@@ -9,7 +8,6 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { Session } from "@supabase/supabase-js";
 import {
   Layers3,
   ArrowRight,
@@ -17,8 +15,9 @@ import {
   BrainCircuit,
   FlaskConical,
   Lightbulb,
-  LogOut,
   Plus,
+  Pencil,
+  Trash2,
   Globe2,
   ScanLine,
   Menu,
@@ -30,12 +29,14 @@ import {
   PlayCircle,
 } from "lucide-react";
 import {
-  auth,
   api,
   date,
-  local,
+  ensureDemoSession,
+  type DemoSession,
   type Space,
   type Sites,
+  type WorkspaceSummary,
+  type WebsiteSummary,
   type HistoryItem,
   type Score,
 } from "./api";
@@ -58,134 +59,6 @@ function Brand() {
     </div>
   );
 }
-function Login() {
-  const [signup, setSignup] = useState(false);
-  const [info, setInfo] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!auth) return;
-    const data = new FormData(e.currentTarget);
-    const credentials = {
-      email: String(data.get("email")).trim(),
-      password: String(data.get("password")),
-    };
-    setBusy(true);
-    setInfo("");
-    try {
-      const result = signup
-        ? await auth.signUp(credentials)
-        : await auth.signInWithPassword(credentials);
-      if (result.error) setInfo(result.error.message);
-      else if (!result.data.session)
-        setInfo("Check your email to confirm your account.");
-    } catch {
-      setInfo("Unable to reach authentication service.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <main className="login">
-      <section className="intro">
-        <Brand />
-        <div>
-          <span className="eyebrow">Website intelligence</span>
-          <h1>
-            <BlurText text="Give every audit" />
-            <br />a <em>memory.</em>
-          </h1>
-          <p>
-            Find SEO issues, then use past experiments to decide which fixes
-            deserve another test.
-          </p>
-          <ol className="loop">
-            <li>Audit a page and review the evidence.</li>
-            <li>Approve a change in an isolated sandbox.</li>
-            <li>
-              Recall synthetic outcomes with Hindsight before the next decision.
-            </li>
-          </ol>
-          <a className="labLink" href="/comparison">
-            <FlaskConical /> Explore Comparison Lab <ArrowRight />
-          </a>
-          <small>Recorded examples · No account required</small>
-        </div>
-        <svg viewBox="0 0 620 310" aria-hidden="true">
-          {Array.from({ length: 20 }, (_, i) => (
-            <path
-              key={i}
-              fill="none"
-              stroke="currentColor"
-              opacity={0.95 - i * 0.038}
-              d={`M-10 ${275 - i * 5} C160 ${310 - i * 15},270 ${-100 + i * 20},415 ${100 + i * 6} S550 ${180 - i * 8},650 ${-25 + i * 13}`}
-            />
-          ))}
-        </svg>
-      </section>
-      <section className="entry">
-        <form onSubmit={submit}>
-          <h2>{signup ? "Create your account" : "Welcome back"}</h2>
-          <p>
-            {signup ? "Start a new workspace." : "Sign in to your workspace."}
-          </p>
-          {local && (
-            <Note>Local verification · disposable credentials only</Note>
-          )}
-          {!auth && (
-            <Note error>
-              Supabase URL or publishable key missing. Configure the frontend
-              environment.
-            </Note>
-          )}
-          <label>
-            Email address
-            <input
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="you@company.com"
-            />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              required
-              type="password"
-              aria-describedby={signup ? "password-guide" : undefined}
-              minLength={signup ? 8 : 1}
-              autoComplete={signup ? "new-password" : "current-password"}
-              placeholder="Enter your password"
-            />
-          </label>
-          {signup && (
-            <small id="password-guide">
-              Use at least 8 characters and a unique password. Confirm your
-              email before signing in.
-            </small>
-          )}
-          {info && <Note>{info}</Note>}
-          <button className="primary w-full" disabled={!auth || busy}>
-            {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}{" "}
-            <ArrowRight />
-          </button>
-          <button
-            type="button"
-            className="link w-full mt-4"
-            onClick={() => {
-              setSignup(!signup);
-              setInfo("");
-            }}
-          >
-            {signup ? "Already registered? Sign in" : "Create an account"}
-          </button>
-        </form>
-      </section>
-    </main>
-  );
-}
 
 const nav = [
   ["Overview", LayoutDashboard],
@@ -195,19 +68,46 @@ const nav = [
   ["Comparison lab", FlaskConical],
 ] as const;
 
-function Shell({ session }: { session: Session }) {
+type DialogKind =
+  | ""
+  | "workspace"
+  | "rename-workspace"
+  | "delete-workspace"
+  | "website"
+  | "edit-website"
+  | "delete-website";
+
+function parseHttpsOrigin(raw: string): string {
+  const value = raw.trim();
+  const url = new URL(value.includes("://") ? value : "https://" + value);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port
+  )
+    throw Error("Enter only a public HTTPS domain.");
+  return url.origin;
+}
+
+function Shell({ demo }: { demo: DemoSession }) {
   const cache = useQueryClient();
   const [tab, setTab] = useState(0),
     [open, toggle] = useState(false);
   const [ws, setWs] = useState(""),
     [site, setSite] = useState(""),
-    [dialog, setDialog] = useState("");
+    [dialog, setDialog] = useState<DialogKind>("");
+  const [saved, setSaved] = useState("");
+  const [formValue, setFormValue] = useState("");
+  const [formName, setFormName] = useState("");
+
   const spaces = useQuery({
     queryKey: [base],
     queryFn: () => api<Space[]>(base),
   });
   const workspace = spaces.data?.find((s) => s.id === ws) || spaces.data?.[0];
-  const sitesPath = base + "/" + workspace?.id + "/websites";
+  const wsPath = workspace ? base + "/" + workspace.id : "";
+  const sitesPath = wsPath + "/websites";
   const sites = useQuery({
     queryKey: [sitesPath],
     enabled: !!workspace,
@@ -216,34 +116,109 @@ function Shell({ session }: { session: Session }) {
   const website =
     sites.data?.sites.find((s) => s.id === site) || sites.data?.sites[0];
   const manage = ["admin", "owner"].includes(sites.data?.role || "");
-  const [saved, setSaved] = useState("");
-  const create = useMutation({
-    mutationFn: async (value: string) => {
-      if (dialog === "workspace")
-        return api<{ id: string }>(base, { name: value });
-      const url = new URL(value.includes("://") ? value : "https://" + value);
-      if (
-        url.protocol !== "https:" ||
-        url.username ||
-        url.password ||
-        url.port
-      )
-        throw Error("Enter only a public HTTPS domain.");
-      return api<{ id: string }>(sitesPath, { url: url.origin });
+  const owner = sites.data?.role === "owner";
+
+  const wsSummary = useQuery({
+    queryKey: [wsPath, "summary"],
+    enabled: dialog === "delete-workspace" && !!workspace,
+    queryFn: () => api<WorkspaceSummary>(wsPath + "/summary"),
+  });
+  const siteSummary = useQuery({
+    queryKey: [sitesPath, website?.id, "summary"],
+    enabled: dialog === "delete-website" && !!workspace && !!website,
+    queryFn: () =>
+      api<WebsiteSummary>(sitesPath + "/" + website!.id + "/summary"),
+  });
+
+  const action = useMutation({
+    mutationFn: async () => {
+      if (dialog === "workspace") {
+        const name = formValue.trim();
+        if (!name) throw Error("Workspace name is required.");
+        return { kind: "create-ws", ...(await api<{ id: string }>(base, { name })) };
+      }
+      if (dialog === "rename-workspace" && workspace) {
+        const name = formValue.trim();
+        if (!name) throw Error("Workspace name is required.");
+        return {
+          kind: "rename-ws",
+          ...(await api<{ id: string; name: string }>(wsPath, { name }, "PATCH")),
+        };
+      }
+      if (dialog === "delete-workspace" && workspace) {
+        return {
+          kind: "delete-ws",
+          ...(await api<{
+            deleted: boolean;
+            websites_removed: number;
+            audits_archived: number;
+          }>(wsPath, undefined, "DELETE")),
+        };
+      }
+      if (dialog === "website" && workspace) {
+        const url = parseHttpsOrigin(formValue);
+        const name = formName.trim() || null;
+        return {
+          kind: "create-site",
+          ...(await api<{ id: string }>(sitesPath, { url, ...(name ? { name } : {}) })),
+        };
+      }
+      if (dialog === "edit-website" && workspace && website) {
+        const url = parseHttpsOrigin(formValue);
+        const name = formName.trim() || null;
+        return {
+          kind: "edit-site",
+          ...(await api<{ id: string; domain: string; name: string | null }>(
+            sitesPath + "/" + website.id,
+            { name, ...(url !== "https://" + website.domain ? { url } : {}) },
+            "PATCH",
+          )),
+        };
+      }
+      if (dialog === "delete-website" && workspace && website) {
+        return {
+          kind: "delete-site",
+          ...(await api<{ removed: boolean; domain: string }>(
+            sitesPath + "/" + website.id,
+            undefined,
+            "DELETE",
+          )),
+        };
+      }
+      throw Error("Invalid action.");
     },
-    onSuccess: async ({ id }) => {
-      const space = dialog === "workspace";
-      await cache.invalidateQueries({ queryKey: [space ? base : sitesPath] });
-      if (space) {
-        setWs(id);
+    onSuccess: async (res) => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: [base] }),
+        workspace
+          ? cache.invalidateQueries({ queryKey: [sitesPath] })
+          : Promise.resolve(),
+      ]);
+      if (res.kind === "create-ws" && "id" in res) {
+        setWs(res.id);
         setSite("");
-      } else setSite(id);
-      setSaved(space ? "Workspace created." : "Website registered.");
+        setSaved("Workspace created.");
+      } else if (res.kind === "rename-ws") {
+        setSaved("Workspace renamed.");
+      } else if (res.kind === "delete-ws") {
+        setWs("");
+        setSite("");
+        setSaved("Workspace deleted and associated test data archived.");
+      } else if (res.kind === "create-site" && "id" in res) {
+        setSite(res.id);
+        setSaved("Website registered.");
+      } else if (res.kind === "edit-site") {
+        setSaved("Website details updated.");
+      } else if (res.kind === "delete-site") {
+        setSite("");
+        setSaved("Website removed and Hindsight test memory cleaned.");
+      }
       setTab(0);
       setDialog("");
       toggle(false);
     },
   });
+
   useEffect(() => {
     if (!open || dialog) return;
     function close(event: KeyboardEvent) {
@@ -255,10 +230,25 @@ function Shell({ session }: { session: Session }) {
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
   }, [open, dialog]);
-  function modal(name: string) {
-    create.reset();
-    setDialog(name);
+
+  function openDialog(kind: DialogKind) {
+    action.reset();
+    if (kind === "workspace") {
+      setFormValue("");
+      setFormName("");
+    } else if (kind === "rename-workspace") {
+      setFormValue(workspace?.name || "");
+      setFormName("");
+    } else if (kind === "website") {
+      setFormValue("");
+      setFormName("");
+    } else if (kind === "edit-website" && website) {
+      setFormValue("https://" + website.domain);
+      setFormName(website.name || "");
+    }
+    setDialog(kind);
   }
+
   const error = spaces.error || sites.error;
   return (
     <div className="shell">
@@ -291,11 +281,39 @@ function Shell({ session }: { session: Session }) {
               </option>
             ))}
           </select>
-          <button aria-label="New workspace" onClick={() => modal("workspace")}>
-            <Plus />
+        </div>
+        <div className="ws-actions" aria-label="Workspace actions">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="New workspace"
+            title="Create workspace"
+            onClick={() => openDialog("workspace")}
+          >
+            <Plus /> Create
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Rename workspace"
+            title="Rename workspace"
+            disabled={!workspace || !owner}
+            onClick={() => openDialog("rename-workspace")}
+          >
+            <Pencil /> Rename
+          </button>
+          <button
+            type="button"
+            className="icon-btn danger"
+            aria-label="Delete workspace"
+            title="Delete workspace"
+            disabled={!workspace || !owner}
+            onClick={() => openDialog("delete-workspace")}
+          >
+            <Trash2 /> Delete
           </button>
         </div>
-        <div className="eyebrow">Workspace</div>
+        <div className="eyebrow mt-6">Workspace</div>
         <nav>
           {nav.map(([name, Icon], i) => (
             <button
@@ -313,42 +331,70 @@ function Shell({ session }: { session: Session }) {
         </nav>
         <div className="eyebrow flex items-center justify-between mt-8">
           Websites{" "}
-          {manage && (
-            <button aria-label="Add website" onClick={() => modal("website")}>
+          {workspace && manage && (
+            <button aria-label="Add website" onClick={() => openDialog("website")}>
               <Plus />
             </button>
           )}
         </div>
         <div className="siteList">
+          {workspace && sites.data && !sites.data.sites.length && (
+            <small className="block px-3 py-1">No websites registered yet.</small>
+          )}
           {sites.data?.sites.map((s) => (
-            <button
+            <div
               key={s.id}
-              className={website === s ? "selected" : ""}
-              onClick={() => {
-                setSite(s.id);
-                setTab(0);
-                toggle(false);
-              }}
+              className={"site-item " + (website === s ? "selected" : "")}
             >
-              <Globe2 />
-              <span className="truncate">{s.domain}</span>
-            </button>
+              <button
+                type="button"
+                className="site-select"
+                onClick={() => {
+                  setSite(s.id);
+                  setTab(0);
+                  toggle(false);
+                }}
+              >
+                <Globe2 />
+                <span className="min-w-0 text-left">
+                  <span className="block truncate">{s.name || s.domain}</span>
+                  {s.name && <small className="block truncate">{s.domain}</small>}
+                </span>
+              </button>
+              {manage && website === s && (
+                <div className="site-item-actions">
+                  <button
+                    type="button"
+                    aria-label="Edit website details"
+                    title="Edit website details"
+                    onClick={() => openDialog("edit-website")}
+                  >
+                    <Pencil />
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    aria-label="Remove website"
+                    title="Remove website"
+                    onClick={() => openDialog("delete-website")}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              )}
+            </div>
           ))}
         </div>
         <div className="account">
-          <span className="avatar">
-            {session.user.email?.[0].toUpperCase()}
+          <span className="avatar" aria-hidden="true">
+            <ShieldCheck />
           </span>
           <div className="min-w-0">
-            <div className="truncate">{session.user.email}</div>
-            <small>{sites.data?.role || "Account"}</small>
+            <div className="truncate">Restricted Demo</div>
+            <small>
+              {sites.data?.role || "demo"} · {demo.environment} sandbox
+            </small>
           </div>
-          <button
-            aria-label="Sign out"
-            onClick={() => auth?.signOut({ scope: "local" })}
-          >
-            <LogOut />
-          </button>
         </div>
       </aside>
       <main className="content">
@@ -367,14 +413,16 @@ function Shell({ session }: { session: Session }) {
           {website && (
             <>
               <ChevronRight />
-              <span className="truncate hidden sm:inline">{website.domain}</span>
+              <span className="truncate hidden sm:inline">
+                {website.name || website.domain}
+              </span>
             </>
           )}
           <ChevronRight />
           <strong>{nav[tab][0]}</strong>
           <span className="badge ml-auto">
             <ShieldCheck />
-            {local ? "Local test" : "Test workspace"}
+            Demo · {demo.environment} sandbox
           </span>
         </header>
         <div className="page">
@@ -400,13 +448,13 @@ function Shell({ session }: { session: Session }) {
               </h1>
               <p>
                 {workspace
-                  ? "Register a public HTTPS origin to begin."
-                  : "Group your sites and audit history in one place."}
+                  ? "Register a public HTTPS URL to run real SEO audits, generate grounded recommendations, and learn with Hindsight."
+                  : "Group your websites, audit snapshots, and Hindsight memory banks in one place."}
               </p>
               {!workspace || manage ? (
                 <button
                   className="primary"
-                  onClick={() => modal(workspace ? "website" : "workspace")}
+                  onClick={() => openDialog(workspace ? "website" : "workspace")}
                 >
                   <Plus />
                   {workspace ? "Add website" : "Create workspace"}
@@ -420,9 +468,13 @@ function Shell({ session }: { session: Session }) {
               key={sitesPath + website.id}
               path={sitesPath + "/" + website.id}
               domain={website.domain}
+              displayName={website.name}
               tab={tab}
               sites={sites.data!}
               go={setTab}
+              manage={manage}
+              onEditSite={() => openDialog("edit-website")}
+              onDeleteSite={() => openDialog("delete-website")}
             />
           )}
         </div>
@@ -430,59 +482,156 @@ function Shell({ session }: { session: Session }) {
       {dialog && (
         <dialog
           className="overlay"
-          aria-label={"New " + dialog}
+          aria-label={dialog}
           ref={openModal}
           onCancel={(event) => {
             event.preventDefault();
-            if (!create.isPending) setDialog("");
+            if (!action.isPending) setDialog("");
           }}
         >
           <form
             className="card modal"
-
-            aria-label={"New " + dialog}
             onSubmit={(e) => {
               e.preventDefault();
-              create.mutate(
-                String(new FormData(e.currentTarget).get("value")).trim(),
-              );
+              action.mutate();
             }}
           >
             <div className="flex justify-between">
               <h2>
-                {dialog === "workspace" ? "Create workspace" : "Add website"}
+                {dialog === "workspace"
+                  ? "Create workspace"
+                  : dialog === "rename-workspace"
+                    ? "Rename workspace"
+                    : dialog === "delete-workspace"
+                      ? "Delete workspace"
+                      : dialog === "website"
+                        ? "Add website"
+                        : dialog === "edit-website"
+                          ? "Edit website details"
+                          : "Remove website"}
               </h2>
               <button
                 type="button"
                 aria-label="Close"
-                disabled={create.isPending}
+                disabled={action.isPending}
                 onClick={() => setDialog("")}
               >
                 <X />
               </button>
             </div>
-            <label>
-              {dialog === "workspace" ? "Workspace name" : "Website URL"}
-              <input
-                autoFocus
-                name="value"
-                placeholder={
-                  dialog === "workspace" ? "Team name" : "https://example.com"
-                }
-                maxLength={dialog === "workspace" ? 120 : 300}
-                required
-              />
-            </label>
-            {dialog === "website" && (
-              <p>
-                Registration uses the public HTTPS hostname from your URL. Crawls respect robots.txt and website access restrictions.
-              </p>
+            {(dialog === "workspace" || dialog === "rename-workspace") && (
+              <label>
+                Workspace name
+                <input
+                  autoFocus
+                  name="value"
+                  value={formValue}
+                  onChange={(e) => setFormValue(e.target.value)}
+                  placeholder="Team or project name"
+                  maxLength={120}
+                  required
+                />
+              </label>
             )}
-            {create.error && <Note error>{create.error.message}</Note>}
-            <button className="primary mt-5" disabled={create.isPending}>
-              {create.isPending ? "Saving…" : "Save " + dialog}
-              <ArrowRight />
-            </button>
+            {(dialog === "website" || dialog === "edit-website") && (
+              <>
+                <label>
+                  Display name (optional)
+                  <input
+                    name="siteName"
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
+                    placeholder="e.g. Vintage Vibe Events"
+                    maxLength={120}
+                  />
+                </label>
+                <label>
+                  Website URL
+                  <input
+                    autoFocus={dialog === "website"}
+                    name="value"
+                    value={formValue}
+                    onChange={(e) => setFormValue(e.target.value)}
+                    placeholder="https://vintagevibeevents.in"
+                    maxLength={300}
+                    required
+                  />
+                </label>
+                <p>
+                  {dialog === "edit-website"
+                    ? "Display labels update anytime. Domains with recorded audits are locked to preserve Hindsight bank lineage."
+                    : "Registration uses the public HTTPS hostname from your URL and prevents duplicates within the same workspace."}
+                </p>
+              </>
+            )}
+            {dialog === "delete-workspace" && (
+              <div className="mt-4">
+                <p>
+                  Deleting <strong>{workspace?.name}</strong> archives the workspace and cleans up associated test Hindsight banks.
+                </p>
+                {wsSummary.isLoading ? (
+                  <Busy />
+                ) : wsSummary.data ? (
+                  <Note>
+                    Affected records: <strong>{wsSummary.data.websites_count}</strong>{" "}
+                    websites, <strong>{wsSummary.data.audits_count}</strong> audits,{" "}
+                    <strong>
+                      {wsSummary.data.recommendations_count +
+                        wsSummary.data.executions_count +
+                        wsSummary.data.outcomes_count}
+                    </strong>{" "}
+                    historical records (recommendations, executions, outcomes).
+                  </Note>
+                ) : null}
+              </div>
+            )}
+            {dialog === "delete-website" && (
+              <div className="mt-4">
+                <p>
+                  Removing <strong>{website?.domain}</strong> archives its snapshots and deletes its isolated test Hindsight memory bank.
+                </p>
+                {siteSummary.isLoading ? (
+                  <Busy />
+                ) : siteSummary.data ? (
+                  <Note>
+                    Affected records: <strong>{siteSummary.data.audits_count}</strong>{" "}
+                    audits,{" "}
+                    <strong>
+                      {siteSummary.data.recommendations_count +
+                        siteSummary.data.executions_count +
+                        siteSummary.data.outcomes_count}
+                    </strong>{" "}
+                    historical records.
+                  </Note>
+                ) : null}
+              </div>
+            )}
+            {action.error && <Note error>{action.error.message}</Note>}
+            <div className="flex gap-2 justify-end mt-5">
+              <button
+                type="button"
+                className="secondary"
+                disabled={action.isPending}
+                onClick={() => setDialog("")}
+              >
+                Cancel
+              </button>
+              <button
+                className={
+                  dialog.startsWith("delete") ? "primary danger-btn" : "primary"
+                }
+                disabled={action.isPending}
+              >
+                {action.isPending
+                  ? "Working…"
+                  : dialog === "delete-workspace"
+                    ? "Confirm delete workspace"
+                    : dialog === "delete-website"
+                      ? "Confirm remove website"
+                      : "Save"}
+                <ArrowRight />
+              </button>
+            </div>
           </form>
         </dialog>
       )}
@@ -493,15 +642,23 @@ function Shell({ session }: { session: Session }) {
 function Site({
   path,
   domain,
+  displayName,
   tab,
   sites,
   go,
+  manage,
+  onEditSite,
+  onDeleteSite,
 }: {
   path: string;
   domain: string;
+  displayName?: string;
   tab: number;
   sites: Sites;
   go: (n: number) => void;
+  manage: boolean;
+  onEditSite: () => void;
+  onDeleteSite: () => void;
 }) {
   const [chosen, choose] = useState("");
   const [maxPages, setMaxPages] = useState(3);
@@ -533,9 +690,10 @@ function Site({
       <div className="heading">
         <div>
           <h1 id="audit" tabIndex={-1}>
-            {domain}
+            {displayName || domain}
           </h1>
           <p>
+            {displayName ? domain + " · " : ""}
             {score.data
               ? "Audited " +
                 date(score.data.analyzed_at) +
@@ -547,6 +705,26 @@ function Site({
           </p>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
+          {manage && (
+            <>
+              <button
+                type="button"
+                className="secondary"
+                aria-label="Edit selected website"
+                onClick={onEditSite}
+              >
+                <Pencil /> Edit
+              </button>
+              <button
+                type="button"
+                className="secondary danger"
+                aria-label="Remove selected website"
+                onClick={onDeleteSite}
+              >
+                <Trash2 /> Remove
+              </button>
+            </>
+          )}
           {history.data && history.data.length > 1 && (
             <select
               aria-label="Audit date"
@@ -648,24 +826,32 @@ function Site({
 }
 
 function App() {
-  const [session, set] = useState<Session | null | undefined>(
-    auth ? undefined : null,
-  );
-  useEffect(() => {
-    let current: string | undefined;
-    const sub = auth?.onAuthStateChange((_event, s) => {
-      if (s?.user.id !== current) client.clear();
-      current = s?.user.id;
-      set(s);
-    });
-    return () => sub?.data.subscription.unsubscribe();
-  }, []);
-  if (session === undefined) return <Busy />;
-  return session ? (
-    <Shell key={session.user.id} session={session} />
-  ) : (
-    <Login />
-  );
+  const demo = useQuery({
+    queryKey: ["demo-session"],
+    queryFn: () => ensureDemoSession(),
+    retry: false,
+  });
+  if (demo.isPending)
+    return (
+      <main className="page">
+        <Brand />
+        <div className="mt-6">
+          <Busy />
+        </div>
+      </main>
+    );
+  if (demo.error || !demo.data)
+    return (
+      <main className="page">
+        <Brand />
+        <Note error>
+          {(demo.error as Error | null)?.message ||
+            "Restricted demo session could not start."}{" "}
+          <button onClick={() => demo.refetch()}>Retry</button>
+        </Note>
+      </main>
+    );
+  return <Shell demo={demo.data} />;
 }
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>

@@ -1,22 +1,27 @@
 """Internal dashboard/MCP boundary. Construct only from a verified subject."""
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
 import hashlib
 import json
-from contextlib import contextmanager
-from datetime import UTC, datetime
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from memory.memory_service import MemoryService
 from services.analysis_validator import validate_analysis
 from services.identity import observation_time, url_domain
 from services.memory_router import MemoryScope
-from state.database import bind
-from state.models import Analysis, Authority, Bank, Issue, Member, Outbox, Profile, Website, Workspace
+from state.auth import is_demo_subject
+from state.database import bind, setting
+from state.models import (
+    Activity, Analysis, Authority, Bank, Execution, Issue, Member, Outbox,
+    Outcome, OutcomeOutbox, Profile, Recommendation, Website, Workspace,
+)
 from state.repository import Repository
-from state.models import Activity
 
 MANAGE = {"owner", "admin"}
 ANALYZE = MANAGE | {"analyst"}
@@ -84,6 +89,106 @@ class Application:
                 Workspace.owner_id == self.actor, Workspace.id.in_(mine))).order_by(Workspace.name)
             return [(w.id, w.name) for w in db.scalars(spaces)]
 
+    def rename_workspace(self, workspace: UUID, name: str) -> str:
+        clean = name.strip()
+        if not clean or len(clean) > 120:
+            raise ValueError("Invalid workspace name")
+        with self._scope(workspace, {"owner"}) as repo:
+            ws = repo.db.scalar(select(Workspace).filter_by(id=workspace, active=True).with_for_update())
+            if not ws:
+                raise PermissionError("Access denied")
+            ws.name = clean
+            repo.log("workspace.renamed", workspace)
+            return ws.name
+
+    def workspace_summary(self, workspace: UUID) -> dict:
+        with self._scope(workspace, READ) as repo:
+            ws = repo.db.scalar(select(Workspace).filter_by(id=workspace, active=True))
+            if not ws:
+                raise PermissionError("Access denied")
+            site_ids = list(repo.db.scalars(
+                select(Website.id).filter_by(workspace_id=workspace, active=True)
+            ))
+            counts = self._record_counts(repo.db, workspace, site_ids)
+            return dict(id=workspace, name=ws.name, websites_count=len(site_ids), **counts)
+
+    def delete_workspace(self, workspace: UUID) -> dict:
+        scopes: list[MemoryScope] = []
+        with self._scope(workspace, {"owner"}) as repo:
+            ws = repo.db.scalar(select(Workspace).filter_by(id=workspace, active=True).with_for_update())
+            if not ws:
+                raise PermissionError("Access denied")
+            active_sites = list(repo.db.scalars(
+                select(Website).filter_by(workspace_id=workspace, active=True).with_for_update()
+            ))
+            site_ids = [s.id for s in active_sites]
+            counts = self._record_counts(repo.db, workspace, site_ids)
+            for s in active_sites:
+                scopes.append(MemoryScope(s.domain, True, workspace_id=workspace, website_id=s.id))
+                s.active = False
+            self._close_pending_outboxes(repo.db, workspace, site_ids, "workspace_deleted")
+            # Log while workspace.active is still true so PostgreSQL RLS activity check succeeds.
+            repo.log("workspace.deleted", workspace)
+            repo.db.flush()
+            ws.active = False
+        cleaned = self._cleanup_test_banks(scopes)
+        return dict(
+            deleted=True,
+            workspace_id=workspace,
+            websites_removed=len(scopes),
+            audits_archived=counts["audits_count"],
+            records_archived=counts["recommendations_count"] + counts["executions_count"] + counts["outcomes_count"],
+            hindsight_banks_cleaned=cleaned,
+        )
+
+    @staticmethod
+    def _record_counts(db: Session, workspace: UUID, site_ids: list[UUID]) -> dict:
+        if not site_ids:
+            return dict(audits_count=0, recommendations_count=0, executions_count=0, outcomes_count=0)
+        return dict(
+            audits_count=db.scalar(select(func.count()).select_from(Analysis).where(
+                Analysis.workspace_id == workspace, Analysis.website_id.in_(site_ids))) or 0,
+            recommendations_count=db.scalar(select(func.count()).select_from(Recommendation).where(
+                Recommendation.workspace_id == workspace, Recommendation.website_id.in_(site_ids))) or 0,
+            executions_count=db.scalar(select(func.count()).select_from(Execution).where(
+                Execution.workspace_id == workspace, Execution.website_id.in_(site_ids))) or 0,
+            outcomes_count=db.scalar(select(func.count()).select_from(Outcome).where(
+                Outcome.workspace_id == workspace, Outcome.website_id.in_(site_ids))) or 0,
+        )
+
+    @staticmethod
+    def _close_pending_outboxes(db: Session, workspace: UUID, site_ids: list[UUID], reason: str) -> None:
+        if not site_ids:
+            return
+        for model in (Outbox, OutcomeOutbox):
+            rows = db.scalars(select(model).where(
+                model.workspace_id == workspace,
+                model.website_id.in_(site_ids),
+                model.status.in_(("pending", "retry")),
+            ))
+            for row in rows:
+                row.status = "dead"
+                row.error_code = reason
+
+    @staticmethod
+    def _cleanup_test_banks(scopes: list[MemoryScope]) -> int:
+        if not scopes:
+            return 0
+        try:
+            if urlsplit(setting("HINDSIGHT_BASE_URL")).scheme != "https":
+                return 0
+        except RuntimeError:
+            return 0
+        cleaned = 0
+        for scope in scopes:
+            try:
+                with closing(MemoryService(scope)) as svc:
+                    if svc.delete_test_bank():
+                        cleaned += 1
+            except Exception:
+                continue
+        return cleaned
+
     @contextmanager
     def _scope(self, workspace: UUID, roles: set[str]):
         with self._transaction(workspace) as db:
@@ -92,6 +197,8 @@ class Application:
             yield repo
 
     def set_member(self, workspace: UUID, user: UUID, role: str | None) -> None:
+        if is_demo_subject(self.actor):
+            raise PermissionError("Demo session cannot modify workspace memberships")
         if user == self.actor or role not in {None, "viewer", "analyst", "admin"}:
             raise PermissionError("Invalid membership change")
         with self._scope(workspace, {"owner"}) as repo:
@@ -107,10 +214,15 @@ class Application:
                 raise ValueError("Unknown member")
             repo.log("membership." + (role or "removed"), user)
 
-    def register(self, workspace: UUID, url: str) -> UUID:
+    def register(self, workspace: UUID, url: str, name: str | None = None) -> UUID:
         domain = url_domain(url)
+        clean_name = name.strip() if isinstance(name, str) and name.strip() else None
+        if clean_name is not None and len(clean_name) > 120:
+            raise ValueError("Invalid website name")
         with self._scope(workspace, MANAGE) as repo:
-            site = Website(workspace_id=workspace, domain=domain)
+            if repo.db.scalar(select(Website.id).filter_by(workspace_id=workspace, domain=domain, active=True)):
+                raise Conflict("Website already registered")
+            site = Website(workspace_id=workspace, domain=domain, name=clean_name)
             repo.db.add(site)
             repo.db.flush()
             site_id = site.id
@@ -126,6 +238,72 @@ class Application:
         with self._scope(workspace, READ) as repo:
             return [(x.id, x.domain) for x in repo.db.scalars(
                 select(Website).filter_by(workspace_id=workspace, active=True).order_by(Website.domain))]
+
+    def site_entries(self, workspace: UUID) -> list[dict]:
+        with self._scope(workspace, READ) as repo:
+            return [dict(id=x.id, domain=x.domain, name=x.name) for x in repo.db.scalars(
+                select(Website).filter_by(workspace_id=workspace, active=True).order_by(Website.domain))]
+
+    def website_summary(self, workspace: UUID, site_id: UUID) -> dict:
+        with self._scope(workspace, READ) as repo:
+            site = repo.site(site_id)
+            counts = self._record_counts(repo.db, workspace, [site.id])
+            return dict(id=site.id, domain=site.domain, name=site.name, **counts)
+
+    def update_website(self, workspace: UUID, site_id: UUID, *, name: str | None = None,
+                       name_set: bool = False, url: str | None = None) -> dict:
+        with self._scope(workspace, MANAGE) as repo:
+            site = repo.db.scalar(select(Website).filter_by(
+                workspace_id=workspace, id=site_id, active=True).with_for_update())
+            if not site:
+                raise PermissionError("Access denied")
+            if name_set:
+                clean = name.strip() if isinstance(name, str) and name.strip() else None
+                if clean is not None and len(clean) > 120:
+                    raise ValueError("Invalid website name")
+                site.name = clean
+            if url is not None:
+                new_domain = url_domain(url)
+                if new_domain != site.domain:
+                    if repo.db.scalar(select(Website.id).filter_by(
+                        workspace_id=workspace, domain=new_domain, active=True
+                    )):
+                        raise Conflict("Website already registered")
+                    if repo.db.scalar(select(Analysis.id).filter_by(
+                        workspace_id=workspace, website_id=site_id
+                    )):
+                        raise Conflict("Website has recorded audits and cannot change domain")
+                    site.domain = new_domain
+                    for bank in repo.db.scalars(select(Bank).filter_by(
+                        workspace_id=workspace, website_id=site_id
+                    ).with_for_update()):
+                        scope = MemoryScope(new_domain, bank.environment == "test",
+                                            workspace_id=workspace, website_id=site_id)
+                        bank.bank_id = scope.bank_id
+            repo.log("website.updated", site.id)
+            return dict(id=site.id, domain=site.domain, name=site.name)
+
+    def remove_website(self, workspace: UUID, site_id: UUID) -> dict:
+        with self._scope(workspace, MANAGE) as repo:
+            site = repo.db.scalar(select(Website).filter_by(
+                workspace_id=workspace, id=site_id, active=True).with_for_update())
+            if not site:
+                raise PermissionError("Access denied")
+            counts = self._record_counts(repo.db, workspace, [site.id])
+            scope = MemoryScope(site.domain, True, workspace_id=workspace, website_id=site.id)
+            self._close_pending_outboxes(repo.db, workspace, [site.id], "website_removed")
+            site.active = False
+            repo.log("website.removed", site.id)
+            domain = site.domain
+        cleaned = self._cleanup_test_banks([scope])
+        return dict(
+            removed=True,
+            website_id=site_id,
+            domain=domain,
+            audits_archived=counts["audits_count"],
+            outcomes_archived=counts["outcomes_count"],
+            hindsight_cleaned=bool(cleaned),
+        )
 
     def role(self, workspace: UUID) -> str:
         with self._transaction(workspace) as db:
