@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 
 from services.analysis_validator import validate_analysis
 from services.identity import url_domain
-from .crawl import Crawl, target
+from .crawl import CanonicalRedirect, Crawl, target
 
 RULES = {
     "SEO-META-MISSING-DESC": (15, "Missing meta description", "on_page"),
@@ -173,6 +173,19 @@ def keywords(words, pages):
 
 
 async def audit(domain, limit):
+    try:
+        return await _audit(domain, limit)
+    except CanonicalRedirect as redirect:
+        # The alternate hostname is resolved, pinned, and checked against robots independently.
+        report = await _audit(redirect.domain, limit)
+        report["domain"] = domain
+        report["target_url"] = "https://" + domain
+        report["data_sources"][0]["notes"] += f" Canonical HTTPS redirect to {redirect.domain}."
+        validate_analysis(report)
+        return report
+
+
+async def _audit(domain, limit):
     pages, views, words, broken = [], [], [], []
     async with Crawl(domain) as crawl:
         robots = await crawl.robots()

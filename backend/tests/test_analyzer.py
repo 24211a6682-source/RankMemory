@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from analyzer.crawl import Blocked, Crawl, Pinned, public, read, target
+from analyzer.crawl import Blocked, CanonicalRedirect, Crawl, Pinned, public, read, target
 from analyzer.report import extract, score
 from services.analysis_validator import validate_analysis
 from services.intelligence import Failure, HttpProducer
@@ -66,6 +66,18 @@ class CrawlerSecurity(unittest.IsolatedAsyncioTestCase):
                 await crawl.fetch(crawl.root + "/")
         self.assertEqual(crawl.session.get.call_count, 4)
         self.assertFalse(crawl.session.get.call_args.kwargs["allow_redirects"])
+
+    async def test_canonical_redirect_requires_exact_https_counterpart(self):
+        for location in ("https://www.site.org/robots.txt", "https://www.site.org/private",
+                         "https://www.site.org:8443/robots.txt", "https://www.site.org.evil.org/robots.txt"):
+            crawl = Crawl("site.org")
+            crawl.session = MagicMock()
+            crawl.session.get.return_value = response(308, Location=location)
+            with self.assertRaises(Blocked) as error:
+                await crawl.robots()
+            self.assertEqual(isinstance(error.exception, CanonicalRedirect),
+                             location == "https://www.site.org/robots.txt")
+            self.assertEqual(crawl.session.get.call_count, 1)
 
     async def test_fail_closed_and_limits(self):
         for status in (401, 403, 429, 500):

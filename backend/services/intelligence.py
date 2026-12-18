@@ -11,7 +11,7 @@ import aiohttp
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.analysis_validator import validate_analysis
-from services.identity import observation_time, url_domain
+from services.identity import same_site_host, observation_time, url_domain
 from state.database import setting
 
 LIMIT = 2 * 1024 * 1024
@@ -164,7 +164,9 @@ def verify_crawl(report, *, require_fresh=True):
     age = (datetime.now(UTC) - observation_time(report["analyzed_at"])).total_seconds()
     if require_fresh and not -60 <= age <= 900:
         raise Failure(502, "stale_audit")
-    if not any(p["url"].rstrip("/") == report["target_url"].rstrip("/")
+    if not any(same_site_host(url_domain(p["url"]), report["domain"])
+               and urlsplit(p["url"]).path in ("", "/")
+               and not urlsplit(p["url"]).query
                and 200 <= p["status_code"] < 300 for p in report["pages"]):
         raise Failure(502, "missing_root_page")
     expected = "aiohttp+bs4" if report["schema_version"] == "1.1.1" else "requests+bs4"

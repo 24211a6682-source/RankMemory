@@ -11,7 +11,7 @@ import certifi
 from protego import Protego
 from yarl import URL
 
-from services.identity import url_domain
+from services.identity import same_site_host, url_domain
 
 BOT = "RankMemoryBot"
 LIMIT = 1024 * 1024
@@ -20,6 +20,12 @@ TLS = ssl.create_default_context(cafile=certifi.where())
 
 class Blocked(ValueError):
     pass
+
+
+class CanonicalRedirect(Blocked):
+    def __init__(self, domain):
+        self.domain = domain
+        super().__init__("Canonical HTTPS hostname redirect")
 
 
 def target(raw, domain):
@@ -108,7 +114,14 @@ class Crawl:
             self.next_request = start + self.delay
             async with self.session.get(dest, allow_redirects=False) as r:
                 if r.status in (301, 302, 303, 307, 308):
-                    url = urljoin(str(dest), r.headers["Location"])
+                    redirected = urljoin(str(dest), r.headers["Location"])
+                    host = url_domain(redirected)
+                    if (host != self.domain and same_site_host(host, self.domain)
+                            and str(dest) in (self.root + "/", self.root + "/robots.txt")):
+                        target(redirected, host)
+                        if urlsplit(redirected).path == dest.path:
+                            raise CanonicalRedirect(host)
+                    url = redirected
                     continue
                 body = b""
                 if r.status == 200:

@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime
 from uuid import UUID
 
-from services.identity import url_domain
+from services.identity import same_site_host, url_domain
 from services.intelligence import Failure
 
 RULES_VERSION = "phase9-v1"
@@ -212,7 +212,7 @@ class IsolatedTestAdapter:
             raise Failure(409, "change_not_executable")
         target = change.get("target_url", "")
         try:
-            if url_domain(target) != domain:
+            if not same_site_host(url_domain(target), domain):
                 raise ValueError()
         except ValueError:
             raise Failure(409, "target_scope_mismatch") from None
@@ -244,7 +244,7 @@ class IsolatedTestAdapter:
     def rollback(self, domain: str, before_state: dict, after_state: dict, change: dict) -> dict:
         target = change.get("target_url", "")
         try:
-            if url_domain(target) != domain:
+            if not same_site_host(url_domain(target), domain):
                 raise ValueError()
         except ValueError:
             raise Failure(409, "target_scope_mismatch") from None

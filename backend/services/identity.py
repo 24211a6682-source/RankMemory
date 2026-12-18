@@ -34,8 +34,13 @@ def url_domain(value: str) -> str:
     return canonical_domain(parsed.hostname)
 
 
+def same_site_host(host: str, domain: str) -> bool:
+    """Allow only the exact hostname and its conventional www counterpart."""
+    return host == domain or host == "www." + domain or domain == "www." + host
+
+
 def require_site_url(url: str, domain: str) -> None:
-    if url_domain(url) != domain:
+    if not same_site_host(url_domain(url), domain):
         raise ValueError("URL outside the website scope")
 
 
