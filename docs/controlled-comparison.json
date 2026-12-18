@@ -1,0 +1,133 @@
+{
+  "recorded": "2026-12-18T09:26:07.623327+00:00",
+  "fixture": "AcmeCloud synthetic test",
+  "digest": "c1d0e787815e45648472f1d610766e96eef202ba6bb54c80a011edcdab3c9fbc",
+  "model": "openai/gpt-oss-120b",
+  "options": {
+    "tool_mode": "named",
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning": "low",
+    "format": "schema"
+  },
+  "system_sha256": "496d51fc1ea76c631b9da3ad7010ed6badec4abeb9f0b2f088b6ef6afbbe8801",
+  "findings": [
+    "SEO-META-MISSING-DESC",
+    "SEO-IMG-MISSING-ALT",
+    "GEO-SCHEMA-MISSING-LD",
+    "GEO-SCHEMA-MISSING-LD",
+    "TECH-LINK-BROKEN-404"
+  ],
+  "arms": {
+    "none": {
+      "history": [],
+      "local_policy_pauses": [],
+      "elapsed_ms": 2154.12,
+      "actions": [
+        {
+          "advice": "Draft a concise, page-specific description and check it against visible copy.",
+          "references": []
+        },
+        {
+          "advice": "Review each image. Describe informative images and keep decorative alt text empty.",
+          "references": []
+        },
+        {
+          "advice": "Check whether visible content warrants structured data before testing markup.",
+          "references": []
+        },
+        {
+          "advice": "Check whether visible content warrants structured data before testing markup.",
+          "references": []
+        },
+        {
+          "advice": "Find the intended destination and confirm it resolves before replacing the link.",
+          "references": []
+        }
+      ]
+    },
+    "direct": {
+      "history": [
+        "exp-001",
+        "exp-002",
+        "exp-003"
+      ],
+      "local_policy_pauses": [],
+      "elapsed_ms": 3652.18,
+      "actions": [
+        {
+          "advice": "Draft a concise, page-specific description and check it against visible copy.",
+          "references": []
+        },
+        {
+          "advice": "Review each image. Describe informative images and keep decorative alt text empty.",
+          "references": []
+        },
+        {
+          "advice": "Check whether visible content warrants structured data before testing markup.",
+          "references": [
+            "exp-003"
+          ]
+        },
+        {
+          "advice": "Check whether visible content warrants structured data before testing markup.",
+          "references": []
+        },
+        {
+          "advice": "Find the intended destination and confirm it resolves before replacing the link.",
+          "references": []
+        }
+      ]
+    },
+    "hindsight": {
+      "history": [
+        "exp-001",
+        "exp-002",
+        "exp-003"
+      ],
+      "local_policy_pauses": [],
+      "elapsed_ms": 1775.08,
+      "actions": [
+        {
+          "advice": "Draft a concise, page-specific description and check it against visible copy.",
+          "references": []
+        },
+        {
+          "advice": "Review each image. Describe informative images and keep decorative alt text empty.",
+          "references": []
+        },
+        {
+          "advice": "Check whether visible content warrants structured data before testing markup.",
+          "references": [
+            "exp-003"
+          ]
+        },
+        {
+          "advice": "Check whether visible content warrants structured data before testing markup.",
+          "references": []
+        },
+        {
+          "advice": "Find the intended destination and confirm it resolves before replacing the link.",
+          "references": []
+        }
+      ]
+    }
+  },
+  "pairs": {
+    "none_vs_direct": {
+      "changed": 0,
+      "evidence_only": 1,
+      "tied": 4
+    },
+    "none_vs_hindsight": {
+      "changed": 0,
+      "evidence_only": 1,
+      "tied": 4
+    },
+    "direct_vs_hindsight": {
+      "changed": 0,
+      "evidence_only": 0,
+      "tied": 5
+    }
+  }
+}

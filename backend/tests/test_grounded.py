@@ -59,3 +59,37 @@ class GroundedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(infer.await_count, 3)
         self.assertIsNone(result.changed_actions)
         self.assertIsInstance(result.hindsight, preview.Rejected)
+
+    async def test_study_changes_only_history(self):
+        from scripts.recheck_preview import study
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        requests = []
+
+        async def generate(system, data, **kwargs):
+            requests.append((system, data, kwargs))
+            choices = [g.Choice(index=i, action=row["fix"],
+                                experiment="exp-003" if i == 2 and data["synthetic_history"] else "none")
+                       for i, row in enumerate(data["findings"])]
+            return SimpleNamespace(parsed=g.Choices(choices=choices))
+
+        with patch.object(g, "LLMService") as service, patch.object(g.Settings, "load", return_value=g.Settings(primary=g.TARGET)):
+            service.return_value.__aenter__.return_value.generate = AsyncMock(side_effect=generate)
+            report = await study(self.snapshot, uuid4(), self.rows, self.rows[2:], None)
+            self.assertEqual([len(data["synthetic_history"]) for _, data, _ in requests], [0, 3, 1])
+            for system, data, kwargs in requests:
+                self.assertEqual(system, g.SYSTEM)
+                self.assertEqual(kwargs, dict(options=g.OPTIONS, schema=g.Choices))
+                self.assertEqual(data["findings"], requests[0][1]["findings"])
+                self.assertEqual(set(data), {"findings", "synthetic_history"})
+            self.assertTrue(all(call.args[0].primary == g.TARGET for call in service.call_args_list))
+            self.assertEqual(report["pairs"]["none_vs_hindsight"]["evidence_only"], 1)
+            self.assertEqual(report["pairs"]["direct_vs_hindsight"]["tied"], 5)
+
+    async def test_study_missing_recall_never_substitutes(self):
+        from scripts.recheck_preview import study
+        with patch.object(g, "infer", side_effect=Failure(502, "invalid_recommendation")) as infer:
+            report = await study(self.snapshot, uuid4(), self.rows, [], None, "recall_failed")
+        self.assertEqual(infer.await_count, 2)
+        self.assertEqual(report["arms"]["hindsight"]["error"], "recall_failed")
+        self.assertTrue(all(pair is None for pair in report["pairs"].values()))
