@@ -653,3 +653,67 @@ details[open] {
   line-height: 1.65;
   padding-bottom: 4px;
 }
+
+.loop {
+  list-style: decimal-leading-zero;
+  padding-left: 2rem;
+  margin: 1.4rem 0;
+  line-height: 1.6;
+  max-width: 32rem;
+}
+.loop li {
+  padding-left: 0.45rem;
+  margin: 0.5rem 0;
+}
+.loop li::marker,
+.publicLab a,
+.labLink {
+  color: var(--mint);
+}
+.labLink {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 1.5rem 0 0.4rem;
+  font-weight: 600;
+}
+.publicLab {
+  max-width: 1200px;
+  margin: auto;
+  padding: clamp(18px, 4vw, 54px);
+}
+.publicLab nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 3rem;
+}
+.publicLab a:hover,
+.labLink:hover {
+  text-decoration: underline;
+}
+.intro > svg {
+  max-height: 22vh;
+}
+@media (max-width: 1023px) {
+  .login .intro {
+    display: block;
+    padding: 1.6rem;
+  }
+  .login .intro > svg {
+    display: none;
+  }
+  .login .intro h1 {
+    font-size: 2.15rem;
+  }
+  .login .entry {
+    min-height: 0;
+    padding: 2rem 1.6rem;
+  }
+  .login .intro > div {
+    max-width: 380px;
+    margin-inline: auto;
+  }
+}

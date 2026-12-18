@@ -126,3 +126,46 @@ root.unmount();
 mount.remove();
 cache.clear();
 console.log("PASS execution drafts, rollback reasons and audit scope");
+const runs = ["learning.json", "learning-initial.json"].map((file) =>
+  JSON.parse(readFileSync(file, "utf8")),
+);
+const calls = [];
+globalThis.fetch = async (path, options) => {
+  calls.push(path);
+  assert.equal(path, "/preview/learning");
+  assert(!options.headers.has("Authorization"));
+  return Response.json(runs);
+};
+window.history.replaceState(null, "", "/comparison");
+await import("./src/main.tsx");
+await wait(() => document.body.textContent.includes("Synthetic trial"));
+for (const text of [
+  "Recorded replay",
+  "No memory",
+  "Direct history",
+  "Hindsight",
+])
+  assert(document.body.textContent.includes(text));
+const selector = field("Recording");
+selector.value = "1";
+selector.dispatchEvent(new window.Event("change", { bubbles: true }));
+await wait(() =>
+  document.body.textContent.includes(
+    new Date(runs[1].recorded).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }),
+  ),
+);
+assert.deepEqual(calls, ["/preview/learning"]);
+const axe = (await import("axe-core")).default;
+const audit = await axe.run(document, {
+  rules: { "color-contrast": { enabled: false } },
+});
+assert.deepEqual(
+  audit.violations.map((v) => v.id),
+  [],
+);
+console.log("PASS public replay switch, no private calls, DOM accessibility");
+window.close();
+process.exit(0);

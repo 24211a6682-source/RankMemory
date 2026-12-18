@@ -1031,7 +1031,7 @@ export function Lab() {
       <div className="heading">
         <div>
           <h1>Comparison lab</h1>
-          <p>Phase 6 recording · Synthetic experiments · {run.audit.page}</p>
+          <p>Recorded replay · Synthetic experiments · {run.audit.page}</p>
         </div>
         <select
           aria-label="Recording"
@@ -1043,8 +1043,9 @@ export function Lab() {
         </select>
       </div>
       <Note>
-        {run.model} · {date(run.recorded)} · Same inputs except history.
-        Decisions are recorded observations, not proof of improvement.
+        {run.model} · {date(run.recorded)} · Same inputs except history. Compare
+        each decision and its evidence. Synthetic outcomes cannot establish real
+        SEO impact.
       </Note>
       {run.cases.map((c, i) => {
         const votes = run.arms.map((a) => a.decisions?.[i]?.action);
@@ -1072,7 +1073,7 @@ export function Lab() {
                         <p>{run.reasons[d.reason]}</p>
                         {d.experiment !== "none" && (
                           <small>
-                            {d.experiment} ·{" "}
+                            Synthetic trial {d.experiment} ·{" "}
                             {run.synthetic_history[d.experiment].evidence}
                           </small>
                         )}

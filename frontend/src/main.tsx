@@ -94,8 +94,20 @@ function Login() {
             <br />a <em>memory.</em>
           </h1>
           <p>
-            Inspect a site, review its history and decide what to test next.
+            Find SEO issues, then use past experiments to decide which fixes
+            deserve another test.
           </p>
+          <ol className="loop">
+            <li>Audit a page and review the evidence.</li>
+            <li>Approve a change in an isolated sandbox.</li>
+            <li>
+              Recall synthetic outcomes with Hindsight before the next decision.
+            </li>
+          </ol>
+          <a className="labLink" href="/comparison">
+            <FlaskConical /> Explore Comparison Lab <ArrowRight />
+          </a>
+          <small>Recorded examples · No account required</small>
         </div>
         <svg viewBox="0 0 620 310" aria-hidden="true">
           {Array.from({ length: 20 }, (_, i) => (
@@ -111,9 +123,6 @@ function Login() {
       </section>
       <section className="entry">
         <form onSubmit={submit}>
-          <div className="lg:hidden mb-12">
-            <Brand />
-          </div>
           <h2>{signup ? "Create your account" : "Welcome back"}</h2>
           <p>
             {signup ? "Start a new workspace." : "Sign in to your workspace."}
@@ -143,11 +152,18 @@ function Login() {
               name="password"
               required
               type="password"
+              aria-describedby={signup ? "password-guide" : undefined}
               minLength={signup ? 8 : 1}
               autoComplete={signup ? "new-password" : "current-password"}
               placeholder="Enter your password"
             />
           </label>
+          {signup && (
+            <small id="password-guide">
+              Use at least 8 characters and a unique password. Confirm your
+              email before signing in.
+            </small>
+          )}
           {info && <Note>{info}</Note>}
           <button className="primary w-full" disabled={!auth || busy}>
             {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}{" "}
@@ -604,6 +620,16 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
-    <App />
+    {location.pathname.replace(/\/$/, "") === "/comparison" ? (
+      <main className="publicLab">
+        <nav aria-label="Public navigation">
+          <Brand />
+          <a href="/">Return to RankMemory</a>
+        </nav>
+        <Lab />
+      </main>
+    ) : (
+      <App />
+    )}
   </QueryClientProvider>,
 );
