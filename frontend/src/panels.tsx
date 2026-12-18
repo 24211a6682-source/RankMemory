@@ -281,9 +281,10 @@ export function Recommendations({
     },
   });
   const current = (plans.data || []).filter(
-    (p) => p.analysis_id === score.audit_id && p.status !== "expired",
+    (p) => p.analysis_id === score.audit_id,
   );
-  const items = current;
+  const items = current.filter((p) => p.status !== "expired");
+  const expiredCount = current.length - items.length;
   const error = failure || plans.error || authority.error;
   return (
     <section>
@@ -342,6 +343,11 @@ export function Recommendations({
         <Note error>{error.message}</Note>
       ) : (
         notice && <Note>{notice}</Note>
+      )}
+      {expiredCount > 0 && (
+        <p>
+          <Badge state="expired" /> {expiredCount} superseded proposals hidden.
+        </p>
       )}
       {createPlan.isPending && <Busy />}
       {plans.isLoading && <Busy />}

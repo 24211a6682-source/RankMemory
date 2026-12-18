@@ -125,6 +125,7 @@ assert(!mount.textContent.includes("Wrong audit"));
 const { Workflow } = await import("./src/workflow.tsx");
 cache.setDefaultOptions({ queries: { staleTime: Infinity, gcTime: Infinity } });
 seed("plans", [
+  { analysis_id: "audit2", status: "expired" },
   {
     analysis_id: "audit1",
     approval: { decision: "approved" },
@@ -186,5 +187,43 @@ assert.deepEqual(
   [],
 );
 console.log("PASS public replay switch, no private calls, DOM accessibility");
+// Inspect declared breakpoints in CSSOM. jsdom does not measure pixels.
+const style = document.createElement("style");
+style.textContent = readFileSync("src/style.css", "utf8").replace(
+  '@import "tailwindcss";',
+  "",
+);
+document.head.append(style);
+function grid(selector, width) {
+  let result = "";
+  function visit(rules) {
+    for (const rule of rules) {
+      if (rule.media) {
+        const limit = rule.conditionText.match(/max-width:\s*(\d+)px/);
+        if (limit && width <= Number(limit[1])) visit(rule.cssRules);
+      } else if (
+        rule.selectorText
+          ?.split(",")
+          .map((s) => s.trim())
+          .includes(selector)
+      ) {
+        const value = rule.style.getPropertyValue("grid-template-columns");
+        if (value) result = value;
+      }
+    }
+  }
+  visit(style.sheet.cssRules);
+  return result;
+}
+for (const width of [320, 390, 660, 768, 1024, 1440]) {
+  assert(
+    grid(".workflow ol", width).startsWith(
+      width <= 1060 ? "repeat(3" : "repeat(6",
+    ),
+  );
+  assert(grid(".trio", width).startsWith(width <= 660 ? "1fr" : "repeat(3"));
+  assert(grid(".diff", width).startsWith(width <= 660 ? "1fr" : "repeat(2"));
+}
+console.log("PASS responsive workflow, comparison and preview CSS breakpoints");
 window.close();
 process.exit(0);

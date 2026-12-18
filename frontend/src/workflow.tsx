@@ -24,7 +24,9 @@ export function Workflow({
     queryFn: () => api<PlanActionItem[]>(path + "/plans"),
     enabled: !!id,
   });
-  const items = plans.data?.filter((p) => p.analysis_id === id) ?? [];
+  const items =
+    plans.data?.filter((p) => p.analysis_id === id && p.status !== "expired") ??
+    [];
   const executions = items.flatMap((p) => (p.execution ? [p.execution] : []));
   const outcomes = useQuery({
     queryKey: [path, "outcomes"],
@@ -40,12 +42,14 @@ export function Workflow({
     enabled: false,
     queryFn: () => api<Memory[]>(path + "/memories"),
   });
-  const recalled = records.some((o) =>
-    recall.data?.some(
-      (m) =>
-        m.kind === "optimization_outcome" && m.reference === o.experiment_id,
-    ),
-  );
+  const recalled =
+    !recall.error &&
+    records.some((o) =>
+      recall.data?.some(
+        (m) =>
+          m.kind === "optimization_outcome" && m.reference === o.experiment_id,
+      ),
+    );
   const stages = [
     ["Audit", 0, !!id],
     ["Plan", 1, items.length > 0],
