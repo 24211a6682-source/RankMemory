@@ -8,4 +8,6 @@ Deployed main at `1aafa92` on Vercel Hobby and Render Free.
 - The public learning endpoint returned both recorded comparisons. No new inference or measurement was requested.
 - Supabase Site URL is `https://rankmemory-frontend.vercel.app`. The sole allowed redirect is the exact root URL with trailing slash. Both persisted after reload.
 
-Band Desktop still needs its HTTPS configuration and an interactive session as described in the [deployment guide](phase-11-deployment.md). Phase 12 has not started.
+Band Desktop saved the Render HTTPS origin and reconnected. The production session in Windows Credential Manager passed JWT verification. The authenticated workspace request returned 200. A separate stdio client using Band’s configured MCP server discovered six tools and received HTTP 200 with `ok=true` from `list_audits` for the registered test site. This check ran outside Band chat. Renew the short-lived session when it expires.
+
+Phase 11 is complete. Phase 12 has not started.
