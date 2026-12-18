@@ -114,6 +114,7 @@ Earlier hosted tests are explicitly historical evidence. They cannot establish i
 | Memory comparisons | Hold model fixed | Implemented and verified locally | Live endpoint and recorded public lab | Results include ties and evidence-only changes |
 | Learning quality / superiority | Improve decisions from retrieved history | Experimental | Controlled comparisons report action changes and evidence references | Small synthetic corpus; direct and Hindsight tied in recorded runs |
 | Hindsight retain and recall | Durable relevant history | Implemented and verified in production | Test-bank retain, source facts, provenance checks | Historical Phase 12 loop and isolated retry test; no customer live-bank learning |
+| Live memory namespace | Separate real measurements from test data | Implemented but not independently verified | Router and schema distinguish live and test | The current application uses test banks; live-bank writes remain unverified |
 | Recommendation evidence validation | Ground issue/page/action and citation | Implemented and verified locally | Strict schema and locally reconstructed evidence | Invalid responses rejected; no external causality verification |
 | Recommendations | Actionable plans | Implemented and verified in production | Base Groq plan observed on live audit | Three-model historical inference verified locally |
 | Human approval | Immutable controlled review | Implemented and verified in production | Hash-bound approval, expiry and authorization | Historical explicitly approved isolated execution |
@@ -283,8 +284,8 @@ The deployed audit during rollout of `de72c55` returned 97/100 across two pages 
 | /events | 78 | 180 | 698 | 0/13 |
 | /work | 39 | 139 | 109 | 0/0 |
 
-- The bare domain redirects to www. The crawler follows the validated canonical counterpart with independent DNS and robots checks.
-- Robots returned HTTP 200 and permitted the root. The sitemap listed 12 URLs. All three sampled canonical tags reference the non-www host while the fetched origin uses www. This inconsistency deserves review; ranking impact was unmeasured.
+- The bare domain redirects to `www`. The crawler follows the validated canonical counterpart with independent DNS and robots checks.
+- Robots returned HTTP 200 and permitted the root. The sitemap listed 12 URLs. All three sampled canonical tags reference the non-www host while the fetched origin uses `www`. This inconsistency deserves review; ranking impact was unmeasured.
 - The events page's 78-character title repeats the brand suffix. The actual title-length finding produced a reversible preview, “Event Categories & Add-On Services — Vintage Vibe Events”.
 - Homepage and events descriptions were present but long (208 and 180 characters). The current missing-description rule did not flag these lengths.
 - The portfolio page had 109 words, triggering a short-content finding and advisory-only preview. Its Open Graph title and description were present while its Open Graph image was absent; the analyzer extracts these tags but has no dedicated Open Graph scoring rule.
@@ -296,9 +297,9 @@ The deployed audit during rollout of `de72c55` returned 97/100 across two pages 
 
 | Target | Pages analyzed | Internal score | Findings |
 | --- | ---: | ---: | ---: |
-| www.python.org | 2 | 92 | 2 |
-| example.com | 1 | 47 | 5 |
-| example.org | 1 | 47 | 5 |
+| `www.python.org` | 2 | 92 | 2 |
+| `example.com` | 1 | 47 | 5 |
+| `example.org` | 1 | 47 | 5 |
 
 Historical [Phase 4B verification](docs/phase-4b-implementation-report.md) used locally signed ES256 tokens and isolated SQLite snapshots. Example.com produced five validated GPT-OSS recommendations in 943 ms with no supplied history.
 
@@ -382,7 +383,7 @@ Evidence: [refinement report](docs/refinement.md), [intelligence verification](d
 
 ## Security and ethical safeguards
 
-- The crawler validates public HTTPS addresses, rejects private/mixed DNS answers, pins resolution, restricts redirects, obeys robots.txt and bounds body size, attempts, time and concurrency. Cookies, automatic redirects and ambient proxies are disabled.
+- The crawler validates public HTTPS addresses, rejects private/mixed DNS answers, pins resolution, restricts redirects, obeys robots.txt and bounds body size, attempts, time and concurrency. A crawl permits up to three analyzed pages, 18 fetch attempts per Crawl instance, 1 MiB HTML and 512,000-byte robots/sitemap bodies. The analyzer allows two concurrent jobs with a 12-second budget, and the HTTP adapter caps responses at 2 MiB. Cookies, automatic redirects and ambient proxies are disabled.
 - API checks enforce roles and tenant scopes. PostgreSQL uses forced RLS and a dedicated runtime role that cannot bypass policies or create schema objects. Database TLS verifies certificates. Migration credentials remain separate.
 - The browser currently uses a shared restricted test identity. Keep private data out of that identity. A separate authenticated API client can use a verified Supabase JWT. The server-signed test session has a 30-minute lifetime; shared session access is not private-user separation. Never configure a public session with a private account.
 - Explicit owner authority and immutable hash-bound approval precede isolated execution. Idempotency protects repeated execution requests; rollback validates target and before/after state.
