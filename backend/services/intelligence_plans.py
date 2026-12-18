@@ -42,7 +42,7 @@ class PlanOptions(preview.Options):
 
 class Decision(preview.Strict):
     index: int
-    action: Literal["description", "alt", "repair", "markup", "defer"]
+    action: Literal["description", "alt", "repair", "markup", "title", "defer"]
     experiment: str
 
 

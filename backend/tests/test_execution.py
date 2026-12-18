@@ -20,6 +20,22 @@ from state.service import Application
 
 
 class DraftTests(unittest.TestCase):
+    def test_title_preview_uses_observed_heading_and_is_reversible(self):
+        from services.execution import build_change_preview, IsolatedTestAdapter
+        url = "https://example.com/events"
+        report = {"domain": "example.com", "pages": [{"url": url, "html_metadata": {
+            "title": "Events", "headings": {"h1": ["Explore our upcoming events"]}
+        }}]}
+        issue = {"issue_id": "SEO-META-TITLE-ISSUE", "affected_url": url, "evidence": "Short title"}
+        change = build_change_preview(report, issue, "Review title.")
+        self.assertEqual(change["operation"], "set_page_title")
+        self.assertTrue(change["reversible"])
+        self.assertEqual(change["before"]["title"], "Events")
+        self.assertTrue(15 <= len(change["after"]["title"]) <= 65)
+        before, after, receipt = IsolatedTestAdapter().apply("example.com", change)
+        self.assertFalse(receipt["live_network_touched"])
+        self.assertNotEqual(before, after)
+
     def test_word_boundaries(self):
         from services.execution import _meta_draft
 

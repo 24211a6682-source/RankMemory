@@ -82,6 +82,34 @@ def build_change_preview(report: dict, issue: dict, advice: str) -> dict:
             "rules_version": RULES_VERSION,
         }
 
+    if code in {"SEO-META-TITLE-ISSUE", "SEO-META-DUP-TITLE"}:
+        original = meta.get("title") or ""
+        headings = (meta.get("headings") or {}).get("h1") or []
+        candidates = [*(headings[:1]), original]
+        if headings and original:
+            candidates.insert(0, f"{headings[0]} | {original}")
+        for candidate in candidates:
+            if len(candidate) > 65:
+                candidate = candidate[:66].rsplit(" ", 1)[0]
+            candidate = candidate.strip(" |–—")
+            if 15 <= len(candidate) <= 65 and candidate != original and not any(
+                p.get("html_metadata", {}).get("title") == candidate
+                for p in report["pages"] if p["url"] != url
+            ):
+                return {
+                    "connector": "isolated_test",
+                    "operation": "set_page_title",
+                    "target_url": url,
+                    "selector": "head > title",
+                    "before": {"title": original},
+                    "after": {"title": candidate},
+                    "before_html": f"<title>{html.escape(original)}</title>",
+                    "after_html": f"<title>{html.escape(candidate)}</title>",
+                    "reversible": True,
+                    "rules_version": RULES_VERSION,
+                }
+        return build_change_preview(report, issue, "Collect more evidence before changing this page.")
+
     if code == "SEO-META-MISSING-DESC":
         draft = _meta_draft(page, domain)
         return {

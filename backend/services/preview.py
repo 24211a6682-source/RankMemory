@@ -16,6 +16,8 @@ from state.service import Application
 Arm = Literal["none", "direct", "mock_retrieval", "hindsight"]
 HISTORY = FIXTURE.with_name("synthetic_experiments.json")
 RULES = {
+    "SEO-META-TITLE-ISSUE": "Review a descriptive, page-specific title within 15–65 characters.",
+    "SEO-META-DUP-TITLE": "Review a unique title based on the visible page heading.",
     "SEO-META-MISSING-DESC": "Draft a concise, page-specific description and check it against visible copy.",
     "SEO-IMG-MISSING-ALT": "Review each image. Describe informative images and keep decorative alt text empty.",
     "TECH-LINK-BROKEN-404": "Find the intended destination and confirm it resolves before replacing the link.",
