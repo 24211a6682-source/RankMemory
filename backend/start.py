@@ -39,7 +39,23 @@ def _wait_for_analyzer(token: str, proc: subprocess.Popen) -> None:
     raise RuntimeError("Colocated analyzer failed health check")
 
 
+def _stop_analyzer(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
 def main() -> int:
+    # Uvicorn replays captured signals after graceful shutdown. Unwind finally.
+    def shutdown(_signum, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
     _prepare_ca_file()
     os.environ.setdefault("RM_ENV", "production")
     port = int(os.environ.get("PORT", "8000"))
@@ -55,7 +71,10 @@ def main() -> int:
             target = os.environ["RM_AUDIT_TARGET"].removeprefix("https://").rstrip("/")
             os.environ["RM_ANALYZER_HOSTS"] = target
 
-        env = os.environ.copy()
+        env = {key: os.environ[key] for key in (
+            "PATH", "SYSTEMROOT", "TEMP", "TMP", "LANG", "PYTHONUNBUFFERED",
+            "RM_AUDIT_TOKEN", "RM_ANALYZER_HOSTS",
+        ) if key in os.environ}
         env["PYTHONPATH"] = f"{BACKEND}{os.pathsep}{ROOT}"
         analyzer_proc = subprocess.Popen(
             [
@@ -67,26 +86,16 @@ def main() -> int:
         )
         try:
             _wait_for_analyzer(token, analyzer_proc)
-        except Exception:
-            analyzer_proc.terminate()
-            analyzer_proc.wait(timeout=5)
+        except BaseException:
+            _stop_analyzer(analyzer_proc)
             raise
-
-    def _shutdown(_signum, _frame):
-        if analyzer_proc and analyzer_proc.poll() is None:
-            analyzer_proc.terminate()
-        raise SystemExit(0)
-
-    signal.signal(signal.SIGTERM, _shutdown)
-    signal.signal(signal.SIGINT, _shutdown)
 
     try:
         import uvicorn
         uvicorn.run("api:app", host=host, port=port, proxy_headers=True)
     finally:
-        if analyzer_proc and analyzer_proc.poll() is None:
-            analyzer_proc.terminate()
-            analyzer_proc.wait(timeout=10)
+        if analyzer_proc is not None:
+            _stop_analyzer(analyzer_proc)
     return 0
 
 

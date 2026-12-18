@@ -4,7 +4,7 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /health/ready
     autoDeploy: false
     envVars:
       - key: RM_ENV
@@ -12,7 +12,7 @@ services:
       - key: RM_COLOCATE_ANALYZER
         value: "1"
       - key: RM_AUDIT_MODE
-        value: mock
+        value: real
       - key: RM_PREVIEW_MODE
         value: groq
       - key: RM_DEV_CORS

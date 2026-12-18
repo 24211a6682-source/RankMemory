@@ -10,10 +10,27 @@ from fastapi import FastAPI
 
 from api import app, configure_cors, parse_cors_origins
 from band_mcp import origin as mcp_origin
-from start import _prepare_ca_file
+from start import _prepare_ca_file, _stop_analyzer
+import subprocess
 
 
 class DeploymentTests(unittest.IsolatedAsyncioTestCase):
+    def test_analyzer_shutdown_reaps_stuck_process(self):
+        proc = MagicMock()
+        proc.poll.return_value = None
+        proc.wait.side_effect = [subprocess.TimeoutExpired("uvicorn", 10), 0]
+        _stop_analyzer(proc)
+        proc.terminate.assert_called_once()
+        proc.kill.assert_called_once()
+        self.assertEqual(proc.wait.call_count, 2)
+
+    def test_image_includes_dashboard_assets(self):
+        root = Path(__file__).resolve().parents[2]
+        dockerfile = (root / "Dockerfile").read_text()
+        for name in ("preview.html", "preview.js", "learning.json", "learning-initial.json"):
+            self.assertIn("frontend/" + name, dockerfile)
+            self.assertTrue((root / "frontend" / name).is_file())
+
     async def call(self, path, method="GET", headers=None):
         msgs = []
         raw_headers = [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()]

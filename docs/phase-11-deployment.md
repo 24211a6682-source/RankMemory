@@ -14,7 +14,7 @@
 
 ## 2. Render Deployment (`rankmemory-api`)
 
-1. Create a Render Web Service from the repository using **`render.yaml`** (or Docker runtime pointing to `./Dockerfile`).
+1. After deployment approval, choose **New → Blueprint** in Render, connect the private GitHub repository on `main` and review `render.yaml`. Confirm the free plan before applying.
 2. Set the required **environment variables / secrets** in the Render Dashboard (never commit them):
    - `SUPABASE_URL`: `https://<PROJECT_REF>.supabase.co`
    - `DATABASE_URL`: `postgresql+psycopg://rankmemory_app.<PROJECT_REF>:<ENCODED_PASSWORD>@<HOST>:<PORT>/postgres`
@@ -22,11 +22,11 @@
    - `HINDSIGHT_BASE_URL` and `HINDSIGHT_API_KEY`
    - `GROQ_API_KEY`
    - `RM_CORS_ORIGINS`: exact Vercel origin, e.g. `https://<your-app>.vercel.app` (no trailing slash, no `*`)
-   - `RM_AUDIT_MODE`: `mock` (or `real` when crawling an explicitly approved target)
+   - `RM_AUDIT_MODE` defaults to `real` in the Blueprint. Configure only an explicitly approved target.
    - `RM_AUDIT_TARGET`: e.g. `https://example.com` (required only when `RM_AUDIT_MODE=real`)
    - `RM_ANALYZER_HOSTS`: comma-separated exact hosts matching `RM_AUDIT_TARGET`
 3. Verify Render health checks:
-   - Render probes `GET /health` -> expects `200 {"status": "ok", ...}`.
+   - Render probes `GET /health/ready` for database and analyzer readiness. Use `GET /health` to verify real audit and Groq modes.
    - Verify readiness manually via `GET https://<render-service>.onrender.com/health/ready` -> expects `200 {"status": "ready", ...}`.
 
 ---
@@ -40,7 +40,8 @@
    - `VITE_API_BASE_URL`: `https://<render-service>.onrender.com` (must be `https://` origin without trailing slash)
 3. In **Supabase Dashboard -> Authentication -> URL Configuration**:
    - Set **Site URL** to `https://<your-app>.vercel.app`
-   - Add `https://<your-app>.vercel.app/**` to **Redirect URLs**.
+   - Add the exact root URL `https://<your-app>.vercel.app/` to **Redirect URLs**. Preserve existing authorized redirects.
+4. Confirm the actual Vercel origin matches Render's `RM_CORS_ORIGINS`. Update and redeploy Render if necessary. Verify the dashboard can load `/preview/learning` and that unauthenticated workspace requests return HTTP 401.
 
 ---
 

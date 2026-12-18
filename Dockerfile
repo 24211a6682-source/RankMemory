@@ -16,6 +16,7 @@ RUN pip install --upgrade pip \
 
 COPY backend backend
 COPY analyzer analyzer
+COPY frontend/preview.html frontend/preview.js frontend/learning.json frontend/learning-initial.json frontend/
 
 RUN useradd --create-home --uid 10001 rankmemory \
     && chown -R rankmemory:rankmemory /app

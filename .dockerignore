@@ -1,5 +1,10 @@
 .git
 .venv
+**/.venv*
+**/__pycache__
+**/*.key
+**/*.pem
+**/*.crt
 .venv-graphify
 **/node_modules
 **/.env
