@@ -1,44 +1,104 @@
 # RankMemory
 
-**Phase 3** adds the transactional state and identity foundation. Read the [setup guide and ER diagram](docs/phase-3.md), [Phase 2.1 results](docs/phase-2.1.md) and [current handoff](RankMemory_Codex_Handoff.md).
-## Roadmap
+RankMemory helps SEO teams decide whether to repeat a change by recalling past experiments on the same page.
 
-- **Phase 3 closed on 17 December 2026.** Hosted authentication, tenant isolation and cleanup passed. The project owner manually confirmed exactly one revision row, `0002_security`, in Supabase SQL Editor. The CLI could not authenticate. See the [final verification report](docs/phase-3-final-verification.md).
-- **Open operations.** Resolve privileged CLI authentication before future migrations. Persistent Windows time synchronization remains unverified.
-- **Phase 4 is on hold.** Work has not started and requires separate approval.
+[Live dashboard](https://rankmemory-frontend.vercel.app) · [Four-minute demo](docs/phase-12-demo.md) · [Verification report](docs/phase-12-verification.md)
 
-RankMemory includes an offline-tested v1.1.0 analysis boundary, Hindsight integration, NVIDIA and Groq clients, and a controlled evaluation runner. See the [Phase 1 foundation](docs/phase-1.md) and [Phase 2 provider and benchmark guide](docs/phase-2.md). The application server and dashboard are future phases.
+A real crawl of example.com found a missing meta description. Groq recommended drafting one.
+After an isolated experiment with a **synthetic decline**, RankMemory retrieved the outcome and advised pausing that tactic.
+This demonstrates a change in advice. It establishes no effect on real search performance.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Vercel · React"] -->|Sign in| Auth["Supabase Auth"]
+    UI -->|HTTPS + JWT| API["Render · FastAPI"]
+    Band["Band Desktop"] -->|stdio| MCP["Local MCP adapter"]
+    MCP -->|HTTPS + JWT| API
+    API -->|Verify signature| Auth
+    API -->|Private loopback| Crawl["Pinned aiohttp + BeautifulSoup crawler"]
+    API -->|Indexed findings| Groq["Groq · GPT-OSS 120B"]
+    API <-->|Scoped transactions| DB[("Supabase PostgreSQL · RLS")]
+    API -->|Approved hash| Sim["Isolated adapter"]
+    Sim -->|Execution history| DB
+    DB -->|Leased outcome| Sync["API outbox sync"]
+    Sync -->|Test document| HS["Vectorize Hindsight"]
+    HS -->|Recall| Rules["Evidence checks and decision rules"]
+    Rules --> API
+```
+
+## Quick start
+
+Check the deployment from PowerShell without credentials. Allow time for the free service to wake.
+
+```powershell
+$api = 'https://rankmemory-api.onrender.com'
+(Invoke-RestMethod "$api/health/ready" -TimeoutSec 120).status
+(Invoke-RestMethod "$api/preview/learning" -TimeoutSec 120).Count
+```
+
+The verified deployment returned `ready` and two recorded comparisons.
+Readiness checks the database and analyzer. Inference and retrieval require separate verification.
+
+## Usage
+
+1. Sign in and choose an authorized workspace. Register the approved HTTPS origin. The deployed analyzer accepts only `https://example.com`.
+2. Run an audit and inspect the page evidence, source and unavailable metrics.
+3. Select **Without memory** for a Groq plan. Review the proposed change before approving.
+4. An owner can authorize isolated testing. Execute only a reversible action with a matching approval.
+5. Save a labeled synthetic outcome, sync it and inspect Memory. Select **With Hindsight memory** on the same audit.
+6. Review execution history, roll back the simulation and revoke authority.
+
+## How learning works
+
+For real audits the API sends issue codes and page indexes to Groq. It validates the response against allowed actions and reconstructs references from the snapshot.
+An approval is single-use and bound to the canonical change hash.
+
+Recording an outcome queues delivery in the same database transaction. Sync leases due work and retains a stable document ID in a test bank derived from workspace, site and domain.
+Recall checks the stored document ID, domain, test environment, synthetic provenance, type and experiment ID.
+Local rules match the issue and page. Negative or inconclusive history can turn an executable action into a pause.
+The model weights stay unchanged. Direct history and retrieval tied in the [recorded comparison](docs/phase-6-implementation-report.md).
+
+## Band Desktop
+
+The local adapter exposes `create_audit`, `list_audits`, `get_audit`, `recall_memory`, `generate_recommendations` and `compare_memory`.
+Band has no approval or execution tool. Calls use the user's verified identity and API permissions.
+Use history `none` for the real-audit MCP preview and the dashboard for outcome-informed plans.
+See [Band configuration](docs/phase-11-deployment.md) for HTTPS setup and interactive login. Keep tokens out of chat and arguments.
 
 ## Backend setup on Windows
 
-From the repository root, use CPython 3.15.2 and the existing backend virtual environment if present. For a new checkout only, create and populate it with the following commands.
+From a new checkout with Python 3.15 and Node.js with npm, install the dependencies and run the checks.
 
 ```powershell
-Set-Location backend
-py -3.15 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+py -3.15 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-mcp.txt -r analyzer\requirements.txt
+Push-Location backend
+.\.venv\Scripts\python.exe -B -m unittest discover
+Pop-Location
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
-
-Run the offline checks from `backend`. These need no keys.
-
-```powershell
-.\.venv\Scripts\python.exe -B -m pip check
-.\.venv\Scripts\python.exe -B test_schema.py
-.\.venv\Scripts\python.exe -B -m unittest discover -v
-```
-
-`requirements.in` records direct dependencies. `requirements.txt` pins the full installed Windows environment. Regenerate it only in an isolated environment after reviewing upgrades and running the suite. No additional test runner is needed.
 
 ## Secrets and diagnostics
 
-For a new checkout, use `.env.example` as a template for `backend/.env`. Preserve any existing values. Process environment variables take precedence. Keep secrets in the backend only and out of logs and source control.
+Use the example files as templates for `backend/.env` and `frontend/.env.local`. Only the Supabase URL, publishable key and HTTPS API origin belong in the frontend.
+Use the restricted database role and trusted CA. Keep migration credentials separate.
+See [database setup](docs/phase-3.md) for the original schema and [deployment instructions](docs/phase-11-deployment.md) for service settings.
+The hosted project already includes execution and outcome tables. Do not replay migrations for the demo.
 
-After configuring NVIDIA_API_KEY and GROQ_API_KEY locally, run the following from `backend`.
+## Limitations and roadmap
 
-```powershell
-.\.venv\Scripts\python.exe -B -m scripts.check_models
-```
+- Execution is isolated. Audit scores are heuristic. Missing citation and performance metrics remain unavailable.
+- Test-bank delivery needs an explicit sync. Indexing can delay recall.
+- Band requires workspace and website IDs. Read-only discovery is a possible follow-up.
+- See [demo recovery](docs/phase-12-demo.md) for cold starts and expired sessions.
 
-The diagnostic sends authenticated GET requests to fixed model-list endpoints only. It skips missing keys and exits nonzero if either provider is skipped, fails or has no requested IDs. An ID in a catalog does not establish successful inference.
+## Contributing
 
-The legacy Hindsight smoke scripts `test_hindsight.py`, `test_memory.py` and `test_outcomes.py` require `--write-test-bank` when invoked directly. They can upsert existing remote documents. Use only with a disposable Hindsight environment and explicit permission. They are never executed by the offline suite.
+Run the backend suite and frontend build before submitting changes. Cover tenant boundaries, provenance and rollback when changing the workflow.
+
+## License
+
+No license file is included. Contact the project owner before redistribution.
