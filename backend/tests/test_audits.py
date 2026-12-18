@@ -122,10 +122,13 @@ class Audits(unittest.IsolatedAsyncioTestCase):
         )
         path = self.root.removesuffix("audits") + "memories"
         read = service.return_value.recall_structured
-        read.side_effect = NotFoundException(status=404, reason="Not Found")
+        bank = self.a.memory_scope(self.w, self.site, test=True).bank_id
+        read.side_effect = NotFoundException(status=404, body=json.dumps({"detail": f"Bank '{bank}' not found"}))
         self.assertEqual(await self.call(200, path, "GET"), [])
         service.return_value.close.assert_called_once()
         for exc in (
+            NotFoundException(status=404, reason="Not Found"),
+            NotFoundException(status=404, body=json.dumps({"detail": "Bank 'other' not found"})),
             ServiceException(status=500, reason="secret-provider-failure"),
             UnauthorizedException(status=401, reason="secret-auth-failure"),
             OSError("secret-network-failure"),
@@ -138,7 +141,7 @@ class Audits(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.call(503, path, "GET"), {"error_code": "recall_unavailable"})
         self.actor = self.b.actor
         await self.call(403, path, "GET")
-        self.assertEqual(read.call_count, 4)
+        self.assertEqual(read.call_count, 6)
 
     async def test_replay_and_read(self):
         result = await self.call(200)

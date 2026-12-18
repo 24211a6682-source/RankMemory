@@ -19,6 +19,16 @@ _ISSUE_FIELDS = (
 )
 
 
+def missing_bank(error, bank_id: str) -> bool:
+    """Only the provider's scoped missing-bank response represents empty history."""
+    if error.status != 404:
+        return False
+    try:
+        return json.loads(error.body) == {"detail": f"Bank '{bank_id}' not found"}
+    except (TypeError, ValueError):
+        return False
+
+
 def _digest(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 

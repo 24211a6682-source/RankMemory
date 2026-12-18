@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from hindsight_client_api.exceptions import NotFoundException
 
-from memory.memory_service import MemoryService
+from memory.memory_service import MemoryService, missing_bank
 from schemas.outcome import Metrics, OptimizationOutcome
 from services.intelligence import Failure
 from services.memory_router import MemoryScope
@@ -110,7 +110,9 @@ def recall_site_outcomes(
                     scope.bank_id,
                     f"{scope.domain} optimization experiment outcomes and audit findings",
                 )
-            except NotFoundException:
+            except NotFoundException as exc:
+                if not missing_bank(exc, scope.bank_id):
+                    raise
                 return []
     except Failure:
         raise

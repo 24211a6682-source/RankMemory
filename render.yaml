@@ -21,10 +21,6 @@ services:
         value: groq
       - key: LLM_MODEL
         value: openai/gpt-oss-120b
-      - key: LLM_FALLBACK_PROVIDER
-        value: groq
-      - key: LLM_FALLBACK_MODEL
-        value: openai/gpt-oss-120b
       - key: LLM_TIMEOUT_SECONDS
         value: "60"
       - key: LLM_RETRIES

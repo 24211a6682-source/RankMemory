@@ -15,6 +15,17 @@ import subprocess
 
 
 class DeploymentTests(unittest.IsolatedAsyncioTestCase):
+    def test_render_model_settings_load(self):
+        from llm.config import Settings
+        root = Path(__file__).resolve().parents[2]
+        lines = (root / "render.yaml").read_text().splitlines()
+        env = {line.split()[-1]: lines[i + 1].split()[-1].strip('"')
+               for i, line in enumerate(lines) if line.strip().startswith("- key: LLM_")}
+        with patch.dict(os.environ, env, clear=True):
+            config = Settings.load(root / "unused.env")
+        self.assertEqual(config.primary.provider, "groq")
+        self.assertIsNone(config.fallback)
+
     def test_analyzer_shutdown_reaps_stuck_process(self):
         proc = MagicMock()
         proc.poll.return_value = None

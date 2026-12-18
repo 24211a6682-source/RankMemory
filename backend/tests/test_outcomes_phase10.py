@@ -276,7 +276,8 @@ class Phase10Tests(unittest.IsolatedAsyncioTestCase):
         # Missing Hindsight bank on recall gracefully produces an unadapted plan; real error returns 503.
         self.actor = self.a.actor
         sdk_missing = create_autospec(Hindsight, instance=True)
-        sdk_missing.recall.side_effect = NotFoundException(status=404, reason="Not Found")
+        bank = self.a.memory_scope(self.w, self.site, test=True).bank_id
+        sdk_missing.recall.side_effect = NotFoundException(status=404, body=json.dumps({"detail": f"Bank '{bank}' not found"}))
         with patch("services.outcomes.setting", return_value="https://memory.example"), \
              patch("services.outcomes.MemoryService", lambda scope: MemoryService(scope, client=sdk_missing)):
             fallback_plan = await self.call(

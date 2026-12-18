@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from hindsight_client_api.exceptions import NotFoundException
 from pydantic import BaseModel, ConfigDict, Field
 
-from memory.memory_service import MemoryService
+from memory.memory_service import MemoryService, missing_bank
 from services.identity import url_domain
 from services.intelligence import Failure
 from state.database import setting
@@ -73,7 +73,9 @@ def memories(workspace_id: UUID, website_id: UUID, client: Application = Depends
         with closing(MemoryService(scope)) as service:
             try:
                 recall = service.recall_structured(scope.bank_id, "Website audit findings and experiment outcomes")
-            except NotFoundException:
+            except NotFoundException as exc:
+                if not missing_bank(exc, scope.bank_id):
+                    raise
                 return []
     except Exception:
         raise Failure(503, "recall_unavailable") from None
