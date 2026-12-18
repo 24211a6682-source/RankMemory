@@ -62,6 +62,8 @@ Recall checks the stored document ID, domain, test environment, synthetic proven
 Local rules match the issue and page. Negative or inconclusive history can turn an executable action into a pause.
 The model weights stay unchanged. Direct history and retrieval tied in the [recorded comparison](docs/phase-6-implementation-report.md).
 
+See the [refinement verification and manual checks](docs/refinement.md) for branch-specific results.
+
 ## Band Desktop
 
 After restarting RankMemory-MCP in Band, confirm eight tools appear. In chat, ask
@@ -84,6 +86,7 @@ Push-Location backend
 .\.venv\Scripts\python.exe -B -m unittest discover
 Pop-Location
 npm --prefix frontend ci
+npm --prefix frontend test  # Node 24+
 npm --prefix frontend run build
 ```
 
