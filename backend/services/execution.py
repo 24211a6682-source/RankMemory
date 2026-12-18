@@ -85,9 +85,15 @@ def build_change_preview(report: dict, issue: dict, advice: str) -> dict:
     if code in {"SEO-META-TITLE-ISSUE", "SEO-META-DUP-TITLE"}:
         original = meta.get("title") or ""
         headings = (meta.get("headings") or {}).get("h1") or []
-        candidates = [*(headings[:1]), original]
+        candidates = []
+        for sep in (" | ", " — ", " - "):
+            if sep in original:
+                head = original.rsplit(sep, 1)[0].strip()
+                if head:
+                    candidates.append(head)
         if headings and original:
-            candidates.insert(0, f"{headings[0]} | {original}")
+            candidates.append(f"{headings[0]} | {original}")
+        candidates.extend([*(headings[:1]), original])
         for candidate in candidates:
             if len(candidate) > 65:
                 candidate = candidate[:66].rsplit(" ", 1)[0]

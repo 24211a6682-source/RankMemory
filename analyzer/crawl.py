@@ -85,7 +85,7 @@ class Crawl:
         self.rules = None
         self.delay = 0.35
         self.next_request = 0
-        self.remaining = 12
+        self.remaining = 18
 
     async def __aenter__(self):
         target(self.root, self.domain)
@@ -95,13 +95,17 @@ class Crawl:
         self.session = aiohttp.ClientSession(
             connector=connector, cookie_jar=aiohttp.DummyCookieJar(), trust_env=False,
             headers={"User-Agent": BOT + "/1.0", "Accept-Encoding": "identity"},
-            auto_decompress=False, timeout=aiohttp.ClientTimeout(total=5, connect=3))
+            auto_decompress=False, timeout=aiohttp.ClientTimeout(total=6, connect=3))
         return self
 
     async def __aexit__(self, *args):
         await self.session.close()
 
     async def fetch(self, url, kind="page"):
+        accept = {
+            "robots": "text/plain,*/*;q=0.5",
+            "sitemap": "application/xml,text/xml,*/*;q=0.5",
+        }.get(kind, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
         for _ in range(4):
             dest = target(url, self.domain)
             if kind != "robots" and (self.rules is None or not self.rules.can_fetch(str(dest), BOT)):
@@ -112,14 +116,14 @@ class Crawl:
             await asyncio.sleep(max(0, self.next_request - time.monotonic()))
             start = time.monotonic()
             self.next_request = start + self.delay
-            async with self.session.get(dest, allow_redirects=False) as r:
+            async with self.session.get(dest, headers={"Accept": accept}, allow_redirects=False) as r:
                 if r.status in (301, 302, 303, 307, 308):
                     redirected = urljoin(str(dest), r.headers["Location"])
                     host = url_domain(redirected)
                     if (host != self.domain and same_site_host(host, self.domain)
                             and str(dest) in (self.root + "/", self.root + "/robots.txt")):
                         target(redirected, host)
-                        if urlsplit(redirected).path == dest.path:
+                        if (urlsplit(redirected).path or "/") == (dest.path or "/"):
                             raise CanonicalRedirect(host)
                     url = redirected
                     continue
@@ -129,7 +133,9 @@ class Crawl:
                         raise Blocked()
                     if kind == "robots" and r.content_type != "text/plain":
                         raise Blocked()
-                    body = await read(r, 512000 if kind == "robots" else LIMIT)
+                    if kind == "sitemap" and r.content_type not in ("application/xml", "text/xml", "text/plain"):
+                        raise Blocked()
+                    body = await read(r, 512000 if kind in ("robots", "sitemap") else LIMIT)
                 return str(dest), r.status, body, round(1000 * (time.monotonic() - start))
         raise Blocked()
 
@@ -137,9 +143,12 @@ class Crawl:
         _, status, body, _ = await self.fetch(self.root + "/robots.txt", "robots")
         if status not in (200, 404, 410):
             raise Blocked()
-        self.rules = Protego.parse(body.decode("utf-8-sig"))
+        text = body.decode("utf-8-sig")
+        self.rules = Protego.parse(text)
         self.delay = max(self.delay, self.rules.crawl_delay(BOT) or 0)
         if not self.rules.can_fetch(self.root + "/", BOT):
             raise Blocked()
+        sitemaps = list(self.rules.sitemaps) if hasattr(self.rules, "sitemaps") else []
         return dict(exists=status == 200, allows_indexing=self.rules.can_fetch(self.root + "/", "*"),
-                    evidence=f"robots.txt HTTP {status}, wildcard rule for /")
+                    evidence=f"robots.txt HTTP {status}, wildcard rule for /",
+                    sitemap_hint=sitemaps[0] if sitemaps else None)

@@ -77,7 +77,7 @@ class Producer:
 
     async def audit(self, domain: str, options: Options):
         target = "https://" + domain
-        seconds = 45 if options.include_citations or options.include_performance else 15
+        seconds = 45 if options.include_citations or options.include_performance else 30
         body = dict(target_url=target, competitor_urls=[], use_playwright_fallback=False,
                     **options.model_dump())
         try:
@@ -165,8 +165,8 @@ def verify_crawl(report, *, require_fresh=True):
     if require_fresh and not -60 <= age <= 900:
         raise Failure(502, "stale_audit")
     if not any(same_site_host(url_domain(p["url"]), report["domain"])
-               and urlsplit(p["url"]).path in ("", "/")
-               and not urlsplit(p["url"]).query
+               and (p.get("is_homepage") is True
+                    or (urlsplit(p["url"]).path in ("", "/") and not urlsplit(p["url"]).query))
                and 200 <= p["status_code"] < 300 for p in report["pages"]):
         raise Failure(502, "missing_root_page")
     expected = "aiohttp+bs4" if report["schema_version"] == "1.1.1" else "requests+bs4"

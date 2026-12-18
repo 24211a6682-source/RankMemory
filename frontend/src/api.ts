@@ -48,6 +48,34 @@ export type Issue = {
   evidence: string;
   extracted_value: unknown;
 };
+export type PageSummary = {
+  url: string;
+  is_homepage: boolean;
+  status_code: number;
+  response_time_ms: number;
+  title: string | null;
+  title_length: number;
+  meta_description_length: number;
+  canonical_url: string | null;
+  word_count: number;
+  images_missing_alt: number;
+  has_json_ld: boolean;
+};
+export type TechnicalSummary = {
+  https_enabled?: boolean | null;
+  mobile_viewport_present?: boolean | null;
+  robots_txt?: {
+    exists?: boolean | null;
+    allows_indexing?: boolean | null;
+    evidence?: string | null;
+  } | null;
+  sitemap_xml?: {
+    exists?: boolean | null;
+    url?: string | null;
+    url_count?: number | null;
+  } | null;
+  broken_links_count?: number;
+};
 export type Score = {
   audit_id: string;
   digest: string;
@@ -57,9 +85,12 @@ export type Score = {
   data_mode: string;
   seo_score: number;
   pages_crawled: number;
+  pages_discovered?: number;
   methodology: string;
   warnings: string[];
   metrics: { total_word_count: number };
+  technical?: TechnicalSummary;
+  pages?: PageSummary[];
   issues: Issue[];
   citations: {
     citation_rate: number | null;

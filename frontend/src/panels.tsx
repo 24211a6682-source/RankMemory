@@ -81,7 +81,11 @@ export function Overview({
             FileText,
             "Pages analyzed",
             s.pages_crawled,
-            s.metrics.total_word_count.toLocaleString() + " words",
+            (s.pages_discovered
+              ? s.pages_crawled + " of " + s.pages_discovered + " discovered · "
+              : "") +
+              s.metrics.total_word_count.toLocaleString() +
+              " words",
           ],
           [
             TriangleAlert,
@@ -180,6 +184,59 @@ export function Overview({
           ))}
         </section>
       </div>
+      {(s.technical || (s.pages && s.pages.length > 0)) && (
+        <section className="card mt-5" aria-label="Technical checks and crawled pages">
+          <div className="sectionhead flex-wrap">
+            <div>
+              <h2>Technical &amp; page inventory</h2>
+              <p>Observed HTTP status, metadata health, and indexability signals</p>
+            </div>
+            {s.technical && (
+              <div className="checks">
+                <span className={"badge state " + (s.technical.https_enabled ? "good" : "bad")}>
+                  HTTPS {s.technical.https_enabled ? "OK" : "Missing"}
+                </span>
+                <span className={"badge state " + (s.technical.mobile_viewport_present ? "good" : "bad")}>
+                  Viewport {s.technical.mobile_viewport_present ? "OK" : "Missing"}
+                </span>
+                <span className={"badge state " + (s.technical.robots_txt?.allows_indexing ? "good" : "waiting")}>
+                  robots.txt {s.technical.robots_txt?.exists ? (s.technical.robots_txt.allows_indexing ? "Allows /" : "Restricted") : "None"}
+                </span>
+                <span className={"badge state " + (s.technical.sitemap_xml?.exists ? "good" : "neutral")}>
+                  Sitemap {s.technical.sitemap_xml?.exists ? `${s.technical.sitemap_xml.url_count ?? 0} URLs` : s.technical.sitemap_xml?.exists === false ? "Missing" : "Unchecked"}
+                </span>
+              </div>
+            )}
+          </div>
+          {!!s.pages?.length && (
+            <div className="page-list">
+              {s.pages.map((p) => (
+                <div className="page-row" key={p.url}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={"badge state " + (p.status_code >= 200 && p.status_code < 300 ? "good" : "bad")}>
+                        {p.status_code}
+                      </span>
+                      <strong className="truncate">{p.url}</strong>
+                      {p.is_homepage && <span className="pill">Root</span>}
+                    </div>
+                    <small className="block truncate mt-1">
+                      {p.title || "Missing <title>"}
+                    </small>
+                  </div>
+                  <div className="page-stats">
+                    <span>{p.response_time_ms} ms</span>
+                    <span>Title {p.title_length} ch</span>
+                    <span>Desc {p.meta_description_length} ch</span>
+                    <span>{p.word_count} words</span>
+                    <span>{p.has_json_ld ? "JSON-LD" : "No schema"}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <section className="card mt-5">
         <h2>Source provenance</h2>
         {s.sources.map((src, i) => (
@@ -317,10 +374,10 @@ export function Recommendations({
           </p>
         </div>
         {analyst && (
-          <div className="flex flex-wrap gap-2 items-center">
+          <div className="toolbar">
             {mode === "groq" && (
-              <label>
-                Model
+              <label className="toolbar-field">
+                <span>Model</span>
                 <select
                   aria-label="Model"
                   value={model}
@@ -336,21 +393,24 @@ export function Recommendations({
                 </select>
               </label>
             )}
-            <select
-              disabled={compare.isPending || createPlan.isPending}
-              aria-label="Memory mode"
-              value={historyMode}
-              onChange={(e) => {
-                compare.reset();
-                setHistoryMode(e.target.value as typeof historyMode);
-              }}
-            >
-              <option value="hindsight">With Hindsight memory</option>
-              <option value="none">Without memory</option>
-              {mode === "groq" && (
-                <option value="direct">Direct site history</option>
-              )}
-            </select>
+            <label className="toolbar-field">
+              <span>Memory</span>
+              <select
+                disabled={compare.isPending || createPlan.isPending}
+                aria-label="Memory mode"
+                value={historyMode}
+                onChange={(e) => {
+                  compare.reset();
+                  setHistoryMode(e.target.value as typeof historyMode);
+                }}
+              >
+                <option value="hindsight">With Hindsight memory</option>
+                <option value="none">Without memory</option>
+                {mode === "groq" && (
+                  <option value="direct">Direct site history</option>
+                )}
+              </select>
+            </label>
             <button
               className="primary"
               disabled={
@@ -471,18 +531,18 @@ export function Recommendations({
             <div className="diff">
               <div>
                 <small>Before</small>
-                <p>
+                <pre className="codeblock">
                   <code>{change.before_html}</code>
-                </p>
+                </pre>
               </div>
               <div>
                 <small>After preview</small>
-                <p>
+                <pre className="codeblock">
                   <code>{change.after_html}</code>
-                </p>
+                </pre>
               </div>
             </div>
-            {change.operation !== "advisory_only" && <p>{p.advice}</p>}
+            <p>{p.advice}</p>
             {!!p.experiments?.length && (
               <small className="block">
                 {p.history === "hindsight" ? "Hindsight" : "Direct"} synthetic
@@ -557,21 +617,24 @@ export function Recommendations({
               item.approval &&
               !item.execution && (
                 <div className="mt-4 flex flex-wrap gap-3 items-center">
-                  <button
-                    className="primary"
-                    disabled={
-                      busy ||
-                      expired ||
-                      !change.reversible ||
-                      !authority.data?.can_execute
-                    }
-                    onClick={() => execute.mutate(item.approval!.approval_id)}
-                  >
-                    <Play />
-                    {change.reversible
-                      ? "Execute (isolated test)"
-                      : "Advisory only"}
-                  </button>
+                  {change.reversible ? (
+                    <button
+                      className="primary"
+                      disabled={
+                        busy ||
+                        expired ||
+                        !authority.data?.can_execute
+                      }
+                      onClick={() => execute.mutate(item.approval!.approval_id)}
+                    >
+                      <Play />
+                      Execute (isolated test)
+                    </button>
+                  ) : (
+                    <small>
+                      Advisory finding — apply content or template updates manually; isolated test execution is not applicable.
+                    </small>
+                  )}
                 </div>
               )}
           </section>
@@ -816,15 +879,15 @@ export function Executions({
                 <div className="diff">
                   <div>
                     <small>Before state</small>
-                    <p>
+                    <pre className="codeblock">
                       <code>{JSON.stringify(e.before_state, null, 2)}</code>
-                    </p>
+                    </pre>
                   </div>
                   <div>
                     <small>After state</small>
-                    <p>
+                    <pre className="codeblock">
                       <code>{JSON.stringify(e.after_state, null, 2)}</code>
-                    </p>
+                    </pre>
                   </div>
                 </div>
                 {e.rolled_back_at && (
@@ -1009,15 +1072,15 @@ export function Executions({
             <div className="diff">
               <div>
                 <small>Before metrics</small>
-                <p>
+                <pre className="codeblock">
                   <code>{JSON.stringify(o.metrics_before, null, 2)}</code>
-                </p>
+                </pre>
               </div>
               <div>
                 <small>After metrics</small>
-                <p>
+                <pre className="codeblock">
                   <code>{JSON.stringify(o.metrics_after, null, 2)}</code>
-                </p>
+                </pre>
               </div>
             </div>
             {o.outbox?.error_code && (

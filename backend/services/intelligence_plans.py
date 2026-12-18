@@ -123,7 +123,8 @@ async def infer(snapshot, audit, model, history, records):
             raise Failure(502, "invalid_recommendation")
         pause = base.advice in DEFER_ADVICE
         advice = base.advice
-        if choice.action == "defer" and not pause:
+        is_executable = data["findings"][i]["fix"] != "defer"
+        if choice.action == "defer" and not pause and is_executable:
             advice = "Collect more evidence before changing this page."
         explanation = f"Model chose {choice.action}. "
         if history != "none" and not entries:

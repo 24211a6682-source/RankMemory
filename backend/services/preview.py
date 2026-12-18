@@ -22,6 +22,10 @@ RULES = {
     "SEO-IMG-MISSING-ALT": "Review each image. Describe informative images and keep decorative alt text empty.",
     "TECH-LINK-BROKEN-404": "Find the intended destination and confirm it resolves before replacing the link.",
     "GEO-SCHEMA-MISSING-LD": "Check whether visible content warrants structured data before testing markup.",
+    "SEO-CONTENT-THIN": "Expand visible page copy past 250 words with domain-specific service details and FAQs.",
+    "SEO-HEADING-H1-ISSUE": "Use a single descriptive H1 heading that clearly matches the primary page topic.",
+    "TECH-ROBOTS-NOINDEX": "Confirm whether noindex is intentional; remove it only for pages meant to be indexed.",
+    "TECH-VIEWPORT-MISSING": "Add a responsive viewport meta tag in the document head for mobile rendering.",
 }
 
 

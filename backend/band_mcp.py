@@ -156,9 +156,9 @@ def server(adapter):
     write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 
     @app.tool(annotations=write)
-    async def create_audit(workspace_id: UUID, website_id: UUID, max_pages: int = 2,
+    async def create_audit(workspace_id: UUID, website_id: UUID, max_pages: int = 3,
                            include_citations: bool = False, include_performance: bool = False) -> dict:
-        """Create and persist an audit; may call providers. Does not modify the website."""
+        """Create and persist an audit; discover workspace_id and website_id first via list_workspaces and list_websites. Does not modify the website."""
         if not 1 <= max_pages <= 3:
             return dict(ok=False, status=422, error=dict(error_code='invalid_request'))
         return await adapter.request('POST', workspace_id, website_id, '/audits',
@@ -166,7 +166,7 @@ def server(adapter):
 
     @app.tool(annotations=read)
     async def list_audits(workspace_id: UUID, website_id: UUID) -> dict:
-        """List authorized test audit snapshots."""
+        """List authorized test audit snapshots for a website. Use list_workspaces/list_websites to find IDs."""
         return await adapter.request('GET', workspace_id, website_id, '/audits')
 
     @app.tool(annotations=read)
@@ -176,14 +176,14 @@ def server(adapter):
 
     @app.tool(annotations=read)
     async def recall_memory(workspace_id: UUID, website_id: UUID) -> dict:
-        """Recall filtered test-bank memories. Bank and query are server-controlled."""
+        """Recall filtered test-bank memories for a website. Bank and query are server-controlled."""
         return await adapter.request('GET', workspace_id, website_id, '/memories')
 
     @app.tool(annotations=read)
     async def generate_recommendations(workspace_id: UUID, website_id: UUID, audit_id: UUID,
             history: Literal['none', 'direct', 'mock_retrieval', 'hindsight'] = 'none',
             model: Literal['gpt-oss', 'nemotron', 'kimi'] | None = None) -> dict:
-        """Preview only; backend enforces supported history modes. May incur inference cost."""
+        """Preview only; backend enforces supported history modes. Pass history='hindsight' to use Hindsight memory."""
         return await adapter.request('POST', workspace_id, website_id,
                                      f'/audits/{audit_id}/recommendations', dict(history=history, model=model) if model else dict(history=history))
 

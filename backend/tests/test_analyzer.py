@@ -68,15 +68,26 @@ class CrawlerSecurity(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(crawl.session.get.call_args.kwargs["allow_redirects"])
 
     async def test_canonical_redirect_requires_exact_https_counterpart(self):
-        for location in ("https://www.site.org/robots.txt", "https://www.site.org/private",
-                         "https://www.site.org:8443/robots.txt", "https://www.site.org.evil.org/robots.txt"):
+        for target_url, location, expected in (
+            (None, "https://www.site.org/robots.txt", True),
+            ("/", "https://www.site.org", True),
+            ("/", "https://www.site.org/", True),
+            (None, "https://www.site.org/private", False),
+            (None, "https://www.site.org:8443/robots.txt", False),
+            (None, "https://www.site.org.evil.org/robots.txt", False),
+        ):
             crawl = Crawl("site.org")
             crawl.session = MagicMock()
+            crawl.delay = 0
             crawl.session.get.return_value = response(308, Location=location)
             with self.assertRaises(Blocked) as error:
-                await crawl.robots()
-            self.assertEqual(isinstance(error.exception, CanonicalRedirect),
-                             location == "https://www.site.org/robots.txt")
+                if target_url is None:
+                    await crawl.robots()
+                else:
+                    from protego import Protego
+                    crawl.rules = Protego.parse("User-agent: *\nAllow: /\n")
+                    await crawl.fetch(crawl.root + target_url)
+            self.assertEqual(isinstance(error.exception, CanonicalRedirect), expected, (target_url, location))
             self.assertEqual(crawl.session.get.call_count, 1)
 
     async def test_fail_closed_and_limits(self):
@@ -123,3 +134,24 @@ class CrawlerSecurity(unittest.IsolatedAsyncioTestCase):
         result = score([page], [view], broken)
         self.assertEqual(result["seo_score"], base["seo_score"] - 15)
         self.assertEqual(len(result["issues"]), len(base["issues"]) + 1)
+
+    async def test_localized_root_redirect_and_accept_headers(self):
+        from services.intelligence import verify_crawl
+        from analyzer.report import _audit
+        html = b"<html><head><title>Localized Home Page</title><meta name='viewport' content='width=device-width'></head><body><h1>Welcome</h1></body></html>"
+        with patch("analyzer.report.Crawl") as factory:
+            crawl = factory.return_value.__aenter__.return_value
+            crawl.domain = "site.org"
+            crawl.root = "https://site.org"
+            crawl.remaining = 18
+            crawl.robots = MagicMock(return_value=asyncio.Future())
+            crawl.robots.return_value.set_result({"exists": True, "allows_indexing": True, "evidence": "robots 200", "sitemap_hint": None})
+            async def fake_fetch(url, kind="page"):
+                if kind == "sitemap":
+                    return (url, 404, b"", 5)
+                return ("https://site.org/in", 200, html, 12)
+            crawl.fetch = fake_fetch
+            report = await _audit("site.org", 2)
+        verify_crawl(report)
+        self.assertTrue(report["pages"][0]["is_homepage"])
+        self.assertEqual(report["pages"][0]["url"], "https://site.org/in")

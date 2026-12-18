@@ -1,3 +1,4 @@
+import { BlurText } from "./effects";
 import { Workflow } from "./workflow";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -91,7 +92,7 @@ function Login() {
         <div>
           <span className="eyebrow">Website intelligence</span>
           <h1>
-            Give every audit
+            <BlurText text="Give every audit" />
             <br />a <em>memory.</em>
           </h1>
           <p>
@@ -363,11 +364,17 @@ function Shell({ session }: { session: Session }) {
             </button>
           </div>
           <span className="truncate">{workspace?.name || "RankMemory"}</span>
+          {website && (
+            <>
+              <ChevronRight />
+              <span className="truncate hidden sm:inline">{website.domain}</span>
+            </>
+          )}
           <ChevronRight />
           <strong>{nav[tab][0]}</strong>
           <span className="badge ml-auto">
             <ShieldCheck />
-            {local ? "Local test" : "Test storage"}
+            {local ? "Local test" : "Test workspace"}
           </span>
         </header>
         <div className="page">
@@ -497,6 +504,7 @@ function Site({
   go: (n: number) => void;
 }) {
   const [chosen, choose] = useState("");
+  const [maxPages, setMaxPages] = useState(3);
   const cache = useQueryClient();
   const list = path + "/audits";
   const history = useQuery({
@@ -511,7 +519,7 @@ function Site({
     queryFn: () => api<Score>(item),
   });
   const audit = useMutation({
-    mutationFn: () => api<Score>(list, { max_pages: 2 }),
+    mutationFn: () => api<Score>(list, { max_pages: maxPages }),
     onSuccess: async (r) => {
       cache.setQueryData([list + "/" + r.audit_id], r);
       choose(r.audit_id);
@@ -553,22 +561,36 @@ function Site({
             </select>
           )}
           {analyst && (
-            <button
-              className="primary"
-              disabled={audit.isPending}
-              onClick={() => audit.mutate()}
-            >
-              {audit.isPending ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <ScanLine />
+            <div className="flex gap-2 items-center">
+              {sites.audit_mode === "real" && (
+                <select
+                  aria-label="Crawl pages"
+                  value={maxPages}
+                  disabled={audit.isPending}
+                  onChange={(e) => setMaxPages(Number(e.target.value))}
+                >
+                  <option value={1}>1 page</option>
+                  <option value={2}>2 pages</option>
+                  <option value={3}>3 pages</option>
+                </select>
               )}
-              {audit.isPending
-                ? "Auditing…"
-                : sites.audit_mode === "real"
-                  ? "Run audit"
-                  : "Run mock audit"}
-            </button>
+              <button
+                className="primary"
+                disabled={audit.isPending}
+                onClick={() => audit.mutate()}
+              >
+                {audit.isPending ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <ScanLine />
+                )}
+                {audit.isPending
+                  ? "Auditing…"
+                  : sites.audit_mode === "real"
+                    ? "Run audit"
+                    : "Run mock audit"}
+              </button>
+            </div>
           )}
         </div>
       </div>

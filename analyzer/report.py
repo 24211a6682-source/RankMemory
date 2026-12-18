@@ -53,7 +53,7 @@ def structured(soup):
                 evidence=f"{parsed} objects with @type or @context in parsed JSON-LD")
 
 
-def extract(response):
+def extract(response, *, is_homepage=None):
     url, status, raw, ms = response
     soup = BeautifulSoup(raw, "html.parser")
     head = soup.head or soup
@@ -105,7 +105,8 @@ def extract(response):
                    images_missing_alt=sum(not t.has_attr("alt") for t in images),
                    internal_links_count=len(links), external_links_count=external, structured_data=ld)
     return (dict(url=url, status_code=status, response_time_ms=ms, html_metadata=metadata,
-                 content=content, is_homepage=url == "https://" + url_domain(url) + "/"),
+                 content=content,
+                 is_homepage=bool(is_homepage) if is_homepage is not None else url == "https://" + url_domain(url) + "/"),
             links, words, viewport)
 
 
@@ -185,14 +186,39 @@ async def audit(domain, limit):
         return report
 
 
+async def _sitemap(crawl, hint):
+    candidates = []
+    if isinstance(hint, str):
+        try:
+            candidates.append(str(target(hint, crawl.domain)))
+        except ValueError:
+            pass
+    default_url = crawl.root + "/sitemap.xml"
+    if default_url not in candidates:
+        candidates.append(default_url)
+    for url in candidates:
+        try:
+            final, status, body, _ = await crawl.fetch(url, "sitemap")
+        except (ValueError, aiohttp.ClientError, TimeoutError, KeyError):
+            continue
+        if status == 200:
+            locs = re.findall(rb"<loc>\s*([^<\s]+)\s*</loc>", body, re.I)
+            return dict(exists=True, url=final, url_count=len(locs))
+        if status in (404, 410):
+            return dict(exists=False, url=final, url_count=0)
+    return dict(exists=None, url=None, url_count=None)
+
+
 async def _audit(domain, limit):
     pages, views, words, broken = [], [], [], []
     async with Crawl(domain) as crawl:
         robots = await crawl.robots()
+        sitemap_hint = robots.pop("sitemap_hint", None)
+        sitemap = await _sitemap(crawl, sitemap_hint)
         root = crawl.root + "/"
         queue = {root: None}
         checked = set()
-        while len(checked) < 5 and crawl.remaining:
+        while len(checked) < max(6, limit * 3) and crawl.remaining:
             url = next((u for u in queue if u not in checked), None)
             if not url:
                 break
@@ -206,9 +232,8 @@ async def _audit(domain, limit):
                     break
                 if status != 200 or len(pages) >= limit or any(p["url"] == final for p in pages):
                     continue
-                if url == root and final != root:
-                    raise ValueError("Root redirect outside snapshot")
-                page, links, tokens, viewport = await asyncio.to_thread(extract, response)
+                is_root = url == root
+                page, links, tokens, viewport = await asyncio.to_thread(extract, response, is_homepage=is_root)
                 pages.append(page)
                 views.append(viewport)
                 words.extend(tokens)
@@ -222,17 +247,19 @@ async def _audit(domain, limit):
             raise ValueError("No usable pages")
     def source(module, provider, notes, status="success"):
         return dict(module=module, provider=provider, origin="live", status=status, notes=notes)
+    sitemap_note = (f"Sitemap found ({sitemap['url_count']} URLs)." if sitemap["exists"] is True
+                    else "No sitemap at checked URL." if sitemap["exists"] is False else "Sitemap unchecked.")
     report = dict(schema_version="1.1.1", analysis_id="anl_" + uuid4().hex, domain=domain,
                   target_url=crawl.root, analyzed_at=datetime.now(UTC).isoformat(), data_mode="live",
                   crawl_summary=dict(fetch_engine="aiohttp+bs4", pages_discovered=len(queue),
                                      pages_crawled=len(pages)), pages=pages,
                   technical_seo=dict(https_enabled=True, mobile_viewport_present=views[0], robots_txt=robots,
-                                     sitemap_xml=dict(exists=None, url=None, url_count=None),
+                                     sitemap_xml=sitemap,
                                      broken_links=broken, performance=None),
                   on_page_seo=score(pages, views, broken), keyword_analysis=keywords(words, pages),
                   ai_citation_analysis=None, competitor_analysis=None, data_sources=[
                       source("crawler_and_page_extractor", "aiohttp+bs4",
-                             f"Static HTML. Attempted {len(checked)} unique URLs including root. Sitemap unchecked."),
+                             f"Static HTML. Attempted {len(checked)} unique URLs including root. {sitemap_note}"),
                       source("on_page_and_technical_seo", "static-1", "Viewport on root. Sampled internal links only."),
                       source("keyword_analysis", "frequency", "Intent heuristic. No measured ranks or gap analysis."),
                       source("technical_performance", "none", "Not measured", "unavailable"),

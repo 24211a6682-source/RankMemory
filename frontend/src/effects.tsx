@@ -64,6 +64,29 @@ export function CountUp({ value }: { value: number }) {
   );
 }
 
+export function BlurText({
+  text,
+  className = "",
+}: {
+  text: string;
+  className?: string;
+}) {
+  return (
+    <span className={"blur-text " + className}>
+      {text.split(" ").map((word, index) => (
+        <span
+          key={index}
+          className="blur-word"
+          style={{ animationDelay: index * 45 + "ms" }}
+        >
+          {word}
+          {index < text.split(" ").length - 1 ? " " : ""}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function AnimatedListItem({
   children,
   index,

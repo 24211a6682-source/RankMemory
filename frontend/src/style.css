@@ -792,12 +792,84 @@ details[open] {
   .arrival {
     animation: arrive 0.24s ease-out backwards;
   }
+  .blur-word {
+    display: inline-block;
+    white-space: pre;
+    animation: blurIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 }
 @keyframes arrive {
   from {
     opacity: 0.55;
     transform: translateY(4px);
   }
+}
+@keyframes blurIn {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.toolbar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.page-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.page-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0d1520;
+}
+.page-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.codeblock {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #090f17;
+  border: 1px solid #1e2a39;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-spin {

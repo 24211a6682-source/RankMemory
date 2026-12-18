@@ -36,6 +36,19 @@ class DraftTests(unittest.TestCase):
         self.assertFalse(receipt["live_network_touched"])
         self.assertNotEqual(before, after)
 
+    def test_title_preview_trims_repeated_brand_suffix_cleanly(self):
+        from services.execution import build_change_preview
+        url = "https://www.vintagevibeevents.in/events"
+        report = {"domain": "vintagevibeevents.in", "pages": [{"url": url, "html_metadata": {
+            "title": "Event Categories & Add-On Services — Vintage Vibe Events | Vintage Vibe Events",
+            "headings": {"h1": ["Event Categories & Services"]},
+        }}]}
+        issue = {"issue_id": "SEO-META-TITLE-ISSUE", "affected_url": url, "evidence": "Length 78"}
+        change = build_change_preview(report, issue, "Review title.")
+        self.assertEqual(change["operation"], "set_page_title")
+        self.assertEqual(change["after"]["title"], "Event Categories & Add-On Services — Vintage Vibe Events")
+        self.assertLessEqual(len(change["after"]["title"]), 65)
+
     def test_word_boundaries(self):
         from services.execution import _meta_draft
 

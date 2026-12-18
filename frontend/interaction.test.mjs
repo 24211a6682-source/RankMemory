@@ -46,7 +46,7 @@ const { createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } =
   await import("@tanstack/react-query");
-const { Executions, Recommendations } = await import("./src/panels.tsx");
+const { Executions, Overview, Recommendations } = await import("./src/panels.tsx");
 const cache = new QueryClient({
   defaultOptions: { queries: { enabled: false, gcTime: Infinity } },
 });
@@ -87,6 +87,50 @@ seed("executions", {
     after_state: {},
   })),
 });
+render(Overview, {
+  score: {
+    audit_id: "a",
+    digest: "d",
+    domain: "vintagevibeevents.in",
+    adapter: "real",
+    analyzed_at: "2026-12-18T12:00:00Z",
+    data_mode: "live",
+    seo_score: 95,
+    pages_crawled: 3,
+    pages_discovered: 12,
+    methodology: "static-1",
+    warnings: [],
+    metrics: { total_word_count: 1720 },
+    technical: {
+      https_enabled: true,
+      mobile_viewport_present: true,
+      robots_txt: { exists: true, allows_indexing: true },
+      sitemap_xml: { exists: true, url_count: 12 },
+    },
+    pages: [
+      {
+        url: "https://www.vintagevibeevents.in/",
+        is_homepage: true,
+        status_code: 200,
+        response_time_ms: 210,
+        title: "Vintage Vibe Events",
+        title_length: 19,
+        meta_description_length: 150,
+        canonical_url: "https://vintagevibeevents.in",
+        word_count: 913,
+        images_missing_alt: 0,
+        has_json_ld: true,
+      },
+    ],
+    issues: [],
+    citations: { citation_rate: null, queries_tested_count: null },
+    keywords: [],
+    sources: [],
+  },
+  next: () => {},
+});
+await wait(() => mount.textContent.includes("Sitemap 12 URLs"));
+assert(mount.textContent.includes("https://www.vintagevibeevents.in/"));
 render(Executions, { sitePath: "/test", role: "owner", manage: true });
 await wait(() => buttons("Record isolated").length === 2);
 type(field("Rollback reason"), "First only");

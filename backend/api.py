@@ -112,14 +112,37 @@ def scorecard(client, workspace, site, key):
     snapshot = client.audit_snapshot(workspace, site, key)
     report = snapshot.pop("report")
     seo = report["on_page_seo"]
+    tech = report.get("technical_seo") or {}
     citations = report["ai_citation_analysis"] or {"status": "unavailable"}
     return dict(
         **snapshot, audit_id=key, environment="test", analysis_id=report["analysis_id"],
         schema_version=report["schema_version"], target_url=report["target_url"],
         domain=report["domain"], analyzed_at=report["analyzed_at"], data_mode=report["data_mode"],
-        pages_crawled=report["crawl_summary"]["pages_crawled"], seo_score=seo["seo_score"],
+        pages_crawled=report["crawl_summary"]["pages_crawled"],
+        pages_discovered=report["crawl_summary"]["pages_discovered"],
+        seo_score=seo["seo_score"],
         keywords=report["keyword_analysis"]["primary_keywords"],
         metrics=seo["site_metrics"], methodology=seo["score_methodology"]["methodology_version"],
+        technical={
+            "https_enabled": tech.get("https_enabled"),
+            "mobile_viewport_present": tech.get("mobile_viewport_present"),
+            "robots_txt": tech.get("robots_txt"),
+            "sitemap_xml": tech.get("sitemap_xml"),
+            "broken_links_count": len(tech.get("broken_links") or []),
+        },
+        pages=[{
+            "url": p["url"],
+            "is_homepage": p["is_homepage"],
+            "status_code": p["status_code"],
+            "response_time_ms": p["response_time_ms"],
+            "title": (p.get("html_metadata") or {}).get("title"),
+            "title_length": (p.get("html_metadata") or {}).get("title_length", 0),
+            "meta_description_length": (p.get("html_metadata") or {}).get("meta_description_length", 0),
+            "canonical_url": (p.get("html_metadata") or {}).get("canonical_url"),
+            "word_count": (p.get("content") or {}).get("word_count", 0),
+            "images_missing_alt": (p.get("content") or {}).get("images_missing_alt", 0),
+            "has_json_ld": ((p.get("content") or {}).get("structured_data") or {}).get("has_json_ld", False),
+        } for p in report["pages"]],
         issues=[{k: issue[k] for k in ("issue_id", "affected_url", "severity", "title","evidence","extracted_value")}
                 for issue in seo["issues"]],
         citations={k: citations.get(k) for k in ("status", "engine_used", "queries_tested_count",
