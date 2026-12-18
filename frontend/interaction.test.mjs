@@ -122,6 +122,62 @@ render(Recommendations, {
 });
 await wait(() => mount.textContent.includes("No active proposals"));
 assert(!mount.textContent.includes("Wrong audit"));
+render(Recommendations, {
+  sitePath: "/test",
+  path: "/test/audits/a",
+  score: { audit_id: "a", digest: "digest", issues: [{}] },
+  manage: true,
+  analyst: true,
+  mode: "groq",
+});
+await wait(() => field("Model"));
+assert.deepEqual(
+  Array.from(field("Model").options, (o) => o.value),
+  ["gpt-oss", "nemotron", "kimi"],
+);
+for (const [label, value] of [
+  ["Model", "kimi"],
+  ["Memory mode", "direct"],
+]) {
+  const select = field(label);
+  select.value = value;
+  select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await wait(() => field(label).value === value);
+}
+assert.equal(buttons("Compare models").length, 1);
+assert.equal(buttons("Compare memory").length, 1);
+const { ComparisonResults } = await import("./src/intelligence.tsx");
+const arms = ["none", "direct", "hindsight"].map((history) => ({
+  history,
+  provider: "nvidia",
+  model: "kimi",
+  available: history === "none" ? 0 : 1,
+  elapsed_ms: 100,
+  actions: [
+    {
+      issue: "meta",
+      choice: "description",
+      advice: "Review",
+      rationale: "Test",
+      references: history === "none" ? [] : ["synthetic-id"],
+    },
+  ],
+}));
+render(ComparisonResults, { result: { kind: "memory", digest: "test", arms } });
+await wait(() => mount.textContent.includes("1 with evidence changes only"));
+assert.equal(buttons("Approve").length, 0);
+render(ComparisonResults, {
+  result: {
+    kind: "memory",
+    digest: "test",
+    arms: [arms[0], arms[1], { ...arms[2], error: "nvidia_timeout" }],
+  },
+});
+await wait(() => mount.textContent.includes("2 of 3 validated"));
+assert(!mount.textContent.includes("with evidence changes only"));
+console.log(
+  "PASS model and memory selectors, evidence-only ties and failed arms",
+);
 const { Workflow } = await import("./src/workflow.tsx");
 cache.setDefaultOptions({ queries: { staleTime: Infinity, gcTime: Infinity } });
 seed("plans", [

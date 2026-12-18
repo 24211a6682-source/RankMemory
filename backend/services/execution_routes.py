@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from schemas.outcome import Metrics
-from services import grounded, preview
+from services import intelligence_plans as intelligence, preview
 from services.intelligence import Failure
 from services.outcomes import recall_site_outcomes
 from state import execution_store as store
@@ -81,33 +81,26 @@ async def create_plan(
     workspace_id: UUID,
     website_id: UUID,
     audit_id: UUID,
-    options: preview.Options = preview.Options(),
+    options: intelligence.PlanOptions = intelligence.PlanOptions(),
     client: Application = Depends(application),
 ):
     snapshot = await asyncio.to_thread(preview.load, client, workspace_id, website_id, audit_id, allow_real=True)
     mode = os.getenv("RM_PREVIEW_MODE", "mock")
-    if options.history == "hindsight":
+    if mode == "groq" or options.model is not None:
+        plan = await intelligence.selected(client, workspace_id, website_id, snapshot, audit_id,
+                                           options.model or "gpt-oss", options.history)
+    elif mode != "mock":
+        raise Failure(503, "preview_configuration")
+    elif options.history == "hindsight":
         scope = await asyncio.to_thread(client.memory_scope, workspace_id, website_id, test=True)
         candidates = await asyncio.to_thread(outcome_store.stored_optimization_outcomes, client, workspace_id, website_id)
         recalled = await asyncio.to_thread(recall_site_outcomes, scope, candidates)
         plan = preview.generate(snapshot, audit_id, "hindsight", recalled)
-    elif snapshot["adapter"] == "real":
-        if options.history != "none":
-            raise Failure(409, "real_audit_requires_groq_without_history")
-        if mode == "groq":
-            plan = await grounded.infer(snapshot, audit_id, "none", [])
-        elif mode == "mock":
-            plan = preview.generate(snapshot, audit_id, "none")
-        else:
-            raise Failure(503, "preview_configuration")
-    elif mode == "groq":
-        scope = await asyncio.to_thread(client.memory_scope, workspace_id, website_id, test=True)
-        plan = await grounded.run(snapshot, audit_id, scope, options.history)
-    elif mode == "mock":
+    elif snapshot["adapter"] == "real" and options.history != "none":
+        raise Failure(409, "wrong_history_mode")
+    else:
         records = preview.history_for(snapshot["report"]) if options.history != "none" else ()
         plan = preview.generate(snapshot, audit_id, options.history, records)
-    else:
-        raise Failure(503, "preview_configuration")
     return await asyncio.to_thread(store.save_plan, client, workspace_id, website_id, audit_id, plan, snapshot["report"])
 
 

@@ -1,5 +1,6 @@
 """Run from backend with uvicorn api:app."""
 import asyncio
+from services import intelligence_plans as intelligence
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -160,9 +161,12 @@ def real_preview(client, workspace, site, audit, snapshot, arm=None):
 
 @app.post(ROOT + "/{audit_id}/recommendations")
 def recommend(workspace_id: UUID, website_id: UUID, audit_id: UUID,
-              options: preview.Options = preview.Options(),
+              options: intelligence.PlanOptions = intelligence.PlanOptions(),
               client: Application = Depends(application)) -> preview.RecommendationPlan:
     snapshot = preview.load(client, workspace_id, website_id, audit_id, allow_real=True)
+    if options.model is not None or (snapshot["adapter"] == "real" and options.history == "hindsight"):
+        return asyncio.run(intelligence.selected(client, workspace_id, website_id, snapshot, audit_id,
+                                                 options.model or "gpt-oss", options.history))
     if snapshot["adapter"] == "real":
         if options.history != "none" or os.getenv("RM_PREVIEW_MODE") != "groq":
             raise Failure(409, "real_audit_requires_groq_without_history")
@@ -174,6 +178,13 @@ def recommend(workspace_id: UUID, website_id: UUID, audit_id: UUID,
         return result
     records = preview.history_for(snapshot["report"]) if options.history != "none" else ()
     return preview.generate(snapshot, audit_id, options.history, records)
+
+
+@app.post(ROOT + "/{audit_id}/intelligence")
+async def compare_intelligence(workspace_id: UUID, website_id: UUID, audit_id: UUID,
+                               options: intelligence.Request, client: Application = Depends(application)):
+    snapshot = await asyncio.to_thread(preview.load, client, workspace_id, website_id, audit_id, allow_real=True)
+    return await intelligence.compare(client, workspace_id, website_id, snapshot, audit_id, options)
 
 
 @app.post(ROOT + "/{audit_id}/comparison")

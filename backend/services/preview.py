@@ -42,7 +42,7 @@ class Action(Strict):
 
 class RecommendationPlan(Strict):
     plan_id: UUID
-    version: Literal["mock-v1", "groq-v1"] = "mock-v1"
+    version: Literal["mock-v1", "groq-v1", "grounded-v2"] = "mock-v1"
     model: str = "local-rules"
     environment: Literal["test"] = "test"
     preview_only: Literal[True] = True

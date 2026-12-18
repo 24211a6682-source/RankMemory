@@ -84,6 +84,63 @@ class ExecutionTests(unittest.IsolatedAsyncioTestCase):
         plan = await self.call(201, f"{self.base}/audits/{audit['audit_id']}/plans", body={"history": "none"})
         return audit, plan
 
+    @patch.dict("os.environ", RM_PREVIEW_MODE="groq")
+    async def test_intelligence_comparisons_are_read_only_and_tenant_scoped(self):
+        from services import intelligence_plans as ip
+        from types import SimpleNamespace
+        audit = await self.call(200, self.base + "/audits", body={})
+        path = f"{self.base}/audits/{audit['audit_id']}"
+        calls = []
+
+        async def generate(service, system, data, **kwargs):
+            calls.append((service.settings.primary, system, data, kwargs))
+            self.assertIsNone(service.settings.fallback)
+            self.assertNotIn("acmecloud", str(data))
+            return SimpleNamespace(parsed=ip.Output(choices=[
+                ip.Decision(index=f["index"], action=f["fix"], experiment="none")
+                for f in data["findings"]]))
+
+        with patch.object(ip.LLMService, "generate", generate), patch.object(ip, "recall_site_outcomes", return_value=[]) as recall:
+            body = dict(kind="models", history="hindsight")
+            await self.call(401, path + "/intelligence", body=body, auth=False)
+            self.actor = self.b.actor
+            await self.call(403, path + "/intelligence", body=body)
+            self.actor = self.a.actor
+            await self.call(422, path + "/intelligence", body=dict(body, model="custom"))
+            self.assertFalse(calls)
+            recall.assert_not_called()
+            result = await self.call(200, path + "/intelligence", body=body)
+            self.assertTrue(result["preview_only"])
+            self.assertEqual([c[0] for c in calls], list(ip.TARGETS.values()))
+            self.assertTrue(all(c[1:] == calls[0][1:] for c in calls))
+            recall.assert_called_once()
+            calls.clear()
+            recall.side_effect = PermissionError("wrong bank")
+            result = await self.call(200, path + "/intelligence", body=dict(kind="memory", model="kimi"))
+            self.assertEqual([r["history"] for r in result["arms"]], ["none", "direct", "hindsight"])
+            self.assertEqual(result["arms"][2]["error"], "recall_unavailable")
+            self.assertEqual([c[0] for c in calls], [ip.TARGETS["kimi"]]*2)
+            self.assertEqual(await self.call(200, self.base + "/plans", method="GET"), [])
+            await self.call(503, path + "/plans", body=dict(model="kimi", history="hindsight"))
+            plan = await self.call(201, path + "/plans", body=dict(model="nemotron", history="none"))
+            self.assertEqual(plan["model"], ip.TARGETS["nemotron"].model)
+            self.assertTrue(all(a["status"] == "proposed" and not a["approval"] for a in plan["actions"]))
+
+    @patch.dict("os.environ", RM_PREVIEW_MODE="groq")
+    async def test_invalid_citation_and_provider_failure_do_not_save(self):
+        from services import intelligence_plans as ip
+        audit = await self.call(200, self.base + "/audits", body={})
+        path = f"{self.base}/audits/{audit['audit_id']}/plans"
+        with patch.object(ip.LLMService, "generate") as generate:
+            generate.return_value.parsed = ip.Output(choices=[
+                ip.Decision(index=i, action="defer", experiment="trial-1-0") for i in range(5)])
+            await self.call(502, path, body=dict(model="gpt-oss", history="none"))
+            generate.side_effect = ip.ProviderFailure("timeout")
+            error = await self.call(502, path, body=dict(model="kimi", history="none"))
+            self.assertEqual(error["error_code"], "nvidia_timeout")
+            self.assertEqual(generate.await_count, 2)
+            self.assertEqual(await self.call(200, self.base + "/plans", method="GET"), [])
+
     async def test_plan_previews_and_expiration(self):
         audit, plan = await self._seed_plan()
         self.assertEqual(plan["audit_id"], audit["audit_id"])

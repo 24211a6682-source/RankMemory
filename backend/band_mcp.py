@@ -181,15 +181,27 @@ def server(adapter):
 
     @app.tool(annotations=read)
     async def generate_recommendations(workspace_id: UUID, website_id: UUID, audit_id: UUID,
-            history: Literal['none', 'direct', 'mock_retrieval', 'hindsight'] = 'none') -> dict:
+            history: Literal['none', 'direct', 'mock_retrieval', 'hindsight'] = 'none',
+            model: Literal['gpt-oss', 'nemotron', 'kimi'] | None = None) -> dict:
         """Preview only; backend enforces supported history modes. May incur inference cost."""
         return await adapter.request('POST', workspace_id, website_id,
-                                     f'/audits/{audit_id}/recommendations', dict(history=history))
+                                     f'/audits/{audit_id}/recommendations', dict(history=history, model=model) if model else dict(history=history))
 
     @app.tool(annotations=read)
-    async def compare_memory(workspace_id: UUID, website_id: UUID, audit_id: UUID) -> dict:
-        """Compare preview arms for the supported frozen mock audit; may call providers."""
+    async def compare_memory(workspace_id: UUID, website_id: UUID, audit_id: UUID,
+            model: Literal['gpt-oss', 'nemotron', 'kimi'] | None = None) -> dict:
+        """Specify a model for three tenant memory arms. Omit for legacy fixture comparison."""
+        if model:
+            return await adapter.request('POST', workspace_id, website_id, f'/audits/{audit_id}/intelligence',
+                                         dict(kind='memory', model=model))
         return await adapter.request('POST', workspace_id, website_id, f'/audits/{audit_id}/comparison')
+
+    @app.tool(annotations=read)
+    async def compare_models(workspace_id: UUID, website_id: UUID, audit_id: UUID,
+            history: Literal['none', 'direct', 'hindsight'] = 'hindsight') -> dict:
+        """Read-only three-provider-call preview with one fixed history selection."""
+        return await adapter.request('POST', workspace_id, website_id, f'/audits/{audit_id}/intelligence',
+                                     dict(kind='models', history=history))
 
     @app.tool(annotations=read)
     async def list_workspaces() -> dict:

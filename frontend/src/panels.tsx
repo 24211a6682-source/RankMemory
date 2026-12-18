@@ -1,3 +1,4 @@
+import { ComparisonResults, type Comparison } from "./intelligence";
 import { SpotlightCard, CountUp, AnimatedListItem } from "./effects";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -226,9 +227,19 @@ export function Recommendations({
     onError: (err: Error) => fail(err),
   };
   const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [historyMode, setHistoryMode] = useState<"none" | "hindsight">(
-    "hindsight",
-  );
+  const [model, setModel] = useState("gpt-oss");
+  const compare = useMutation({
+    mutationFn: (kind: "models" | "memory") =>
+      api<Comparison>(path + "/intelligence", {
+        kind,
+        model,
+        history: historyMode,
+      }),
+    retry: false,
+  });
+  const [historyMode, setHistoryMode] = useState<
+    "none" | "hindsight" | "direct"
+  >("hindsight");
   const plans = useQuery({
     queryKey: [sitePath, "plans"],
     queryFn: () => api<PlanActionItem[]>(sitePath + "/plans"),
@@ -244,7 +255,11 @@ export function Recommendations({
     ]);
   };
   const createPlan = useMutation({
-    mutationFn: () => api(path + "/plans", { history: historyMode }),
+    mutationFn: () =>
+      api(path + "/plans", {
+        history: historyMode,
+        ...(mode === "groq" ? { model } : {}),
+      }),
     ...feedback,
     onSuccess: async () => {
       notify("Plan saved. Review the proposed changes.");
@@ -296,26 +311,53 @@ export function Recommendations({
           <p>
             Isolated test adapter ·{" "}
             {mode === "groq"
-              ? "Groq enabled · See model on each plan"
+              ? "Model inference · Synthetic test history"
               : "Local rules"}{" "}
             · Canonical hash verification
           </p>
         </div>
         {analyst && (
           <div className="flex flex-wrap gap-2 items-center">
+            {mode === "groq" && (
+              <label>
+                Model
+                <select
+                  aria-label="Model"
+                  value={model}
+                  disabled={compare.isPending || createPlan.isPending}
+                  onChange={(e) => {
+                    compare.reset();
+                    setModel(e.target.value);
+                  }}
+                >
+                  <option value="gpt-oss">GPT-OSS 120B · Groq</option>
+                  <option value="nemotron">Nemotron 3 Ultra · NVIDIA</option>
+                  <option value="kimi">Kimi K3.1 Pro · NVIDIA</option>
+                </select>
+              </label>
+            )}
             <select
+              disabled={compare.isPending || createPlan.isPending}
               aria-label="Memory mode"
               value={historyMode}
-              onChange={(e) =>
-                setHistoryMode(e.target.value as "none" | "hindsight")
-              }
+              onChange={(e) => {
+                compare.reset();
+                setHistoryMode(e.target.value as typeof historyMode);
+              }}
             >
               <option value="hindsight">With Hindsight memory</option>
               <option value="none">Without memory</option>
+              {mode === "groq" && (
+                <option value="direct">Direct site history</option>
+              )}
             </select>
             <button
               className="primary"
-              disabled={createPlan.isPending || !score.issues.length}
+              disabled={
+                compare.isPending ||
+                createPlan.isPending ||
+                !score.issues.length
+              }
               onClick={() => createPlan.mutate()}
             >
               <Sparkles />
@@ -324,6 +366,42 @@ export function Recommendations({
           </div>
         )}
       </div>
+      {analyst && mode === "groq" && (
+        <>
+          <div className="card mt-4">
+            <h3>Read-only comparisons</h3>
+            <p>
+              Each comparison requests three inferences. Compare models with the
+              selected history, or compare no memory, direct site history and
+              Hindsight with the selected model. Only matching issue and page
+              outcomes reach the model.
+            </p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              {(["models", "memory"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  className="secondary"
+                  disabled={
+                    compare.isPending ||
+                    createPlan.isPending ||
+                    !score.issues.length
+                  }
+                  onClick={() => compare.mutate(kind)}
+                >
+                  Compare {kind}
+                </button>
+              ))}
+            </div>
+            {compare.isPending && <Busy />}
+            {compare.error && <Note error>{compare.error.message}</Note>}
+          </div>
+          {compare.data &&
+            compare.data.audit_id === score.audit_id &&
+            compare.data.digest === score.digest && (
+              <ComparisonResults result={compare.data} />
+            )}
+        </>
+      )}
       {!analyst && <Note>Analyst access required to generate plans.</Note>}
       {!manage && (
         <Note>
@@ -387,7 +465,8 @@ export function Recommendations({
               </div>
             </div>
             <p>
-              {p.affected_url} · {p.model} · <code>{change.operation}</code>
+              {p.affected_url} · {p.model} · {p.history} ·{" "}
+              <code>{change.operation}</code>
             </p>
             <div className="diff">
               <div>
@@ -406,7 +485,8 @@ export function Recommendations({
             {change.operation !== "advisory_only" && <p>{p.advice}</p>}
             {!!p.experiments?.length && (
               <small className="block">
-                Recalled Hindsight history:{" "}
+                {p.history === "hindsight" ? "Hindsight" : "Direct"} synthetic
+                evidence ·{" "}
                 {p.experiments
                   .map((ex) => `${ex.id} (${ex.origin})`)
                   .join(", ")}

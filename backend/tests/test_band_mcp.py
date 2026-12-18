@@ -31,9 +31,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json=payload)
         app = server(Adapter(self.session, httpx.MockTransport(respond)))
         tools = await app.list_tools()
-        self.assertEqual(len(tools), 8)
+        self.assertEqual(len(tools), 9)
         for tool in tools:
-            if tool.name in ('list_workspaces', 'list_websites'):
+            if tool.name in ('list_workspaces', 'list_websites', 'compare_models'):
                 self.assertTrue(tool.annotations.readOnlyHint)
                 continue
             args = dict(workspace_id=str(self.w), website_id=str(self.s))
@@ -48,6 +48,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r.url.path.rsplit('/', 1)[-1] for r in requests],
                          ['audits','audits',str(self.a),'memories','recommendations','comparison'])
         self.assertEqual(json.loads(requests[4].content), {'history':'none'})
+
+    async def test_comparison_and_selected_model_routes(self):
+        from unittest.mock import AsyncMock
+        adapter = AsyncMock()
+        adapter.request.return_value = {"ok": True}
+        app = server(adapter)
+        args = dict(workspace_id=str(self.w), website_id=str(self.s), audit_id=str(self.a))
+        for name, extra, expected in [
+            ("compare_models", {}, dict(kind="models", history="hindsight")),
+            ("compare_memory", dict(model="kimi"), dict(kind="memory", model="kimi")),
+            ("generate_recommendations", dict(history="hindsight", model="nemotron"),
+             dict(history="hindsight", model="nemotron")),
+        ]:
+            await app.call_tool(name, args | extra)
+            self.assertEqual(adapter.request.call_args.args[-1], expected)
 
     async def test_discovery_tools(self):
         def respond(request):
@@ -133,7 +148,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 initialized = await client.initialize()
                 self.assertEqual(initialized.serverInfo.name, 'RankMemory')
                 listing = await client.list_tools()
-                self.assertEqual(len(listing.tools), 8)
+                self.assertEqual(len(listing.tools), 9)
                 result = await client.call_tool('list_audits', dict(workspace_id=str(self.w),website_id=str(self.s)))
                 self.assertEqual(json.loads(result.content[0].text)['status'],401)
 

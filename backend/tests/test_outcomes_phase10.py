@@ -265,6 +265,21 @@ class Phase10Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(matching["proposal"]["experiments"][0]["id"], rec_out["experiment_id"])
             self.assertEqual(matching["proposal"]["experiments"][0]["origin"], "synthetic")
 
+            from services import intelligence_plans as ip
+            with patch.dict("os.environ", RM_PREVIEW_MODE="groq"), patch.object(ip.LLMService, "generate") as generate:
+                generate.return_value.parsed = ip.Output(choices=[
+                    ip.Decision(index=i, action="description" if i == 0 else "defer",
+                                experiment="trial-0-0" if i == 0 else "none") for i in range(5)])
+                plan = await self.call(201, f"{self.base}/audits/{audit['audit_id']}/plans",
+                                       body=dict(history="hindsight", model="kimi"))
+                data = generate.call_args.args[1]
+                self.assertNotIn(rec_out["experiment_id"], str(data))
+                self.assertEqual(data["findings"][0]["synthetic_history"], [dict(ref="trial-0-0", outcome="negative")])
+                proposal = plan["actions"][0]["proposal"]
+                self.assertEqual(proposal["change"]["operation"], "advisory_only")
+                self.assertIn("Safety policy", proposal["rationale"])
+                self.assertEqual(proposal["experiments"][0]["id"], rec_out["experiment_id"])
+
         # Cross-tenant isolation across all Phase 10 endpoints.
         self.actor = self.b.actor
         await self.call(403, self.base + "/outcomes", method="GET")
