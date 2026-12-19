@@ -1,4 +1,5 @@
 import { Workflow } from "./workflow";
+import { QuickScan } from "./QuickScan";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -72,6 +73,7 @@ const nav = [
   ["Workflow", PlayCircle],
   ["Memory", BrainCircuit],
   ["Comparison lab", FlaskConical],
+  ["Quick scan", ScanLine],
 ] as const;
 
 type DialogKind =
@@ -453,7 +455,9 @@ function Shell({ demo }: { demo: DemoSession }) {
           </Note>
         )}
 
-        {tab === 4 ? (
+        {tab === 5 ? (
+          <QuickScan />
+        ) : tab === 4 ? (
           <motion.div
             key="lab"
             initial={{ opacity: 0, y: 6 }}

@@ -37,6 +37,7 @@ The project began at **Hack with Hyderabad 4.0**, under the theme **AI Agents Th
 - [Hindsight integration and learning methodology](#hindsight-integration-and-learning-methodology)
 - [Real-world website testing](#real-world-website-testing)
 - [Band AI Desktop and MCP](#band-ai-desktop-and-mcp)
+- [Quick SEO scan and Fix Packs](#quick-seo-scan-and-fix-packs)
 - [Development journey](#development-journey)
 - [Failures, Limitations and Lessons Learned](#failures-limitations-and-lessons-learned)
 - [Security and ethical safeguards](#security-and-ethical-safeguards)
@@ -124,7 +125,8 @@ Earlier hosted tests are explicitly historical evidence. They cannot establish i
 | Production website modification | Authorized CMS/site edits | Not implemented | No general-purpose write connector | Ownership, scoped credentials, publication and rollback verification needed |
 | Outcome measurement | Before/after metrics | Partially implemented | Synthetic input, classification and durable outcomes | Independent longitudinal measurements absent |
 | Rollback | Restore previous change | Implemented and verified in production | Restore prior isolated state, recorded history | No live CMS rollback |
-| Band MCP tools | Conversational agent access | Implemented and verified locally | Nine tools, stdio and HTTPS | Historical actual Band chat checked two tools; all nine not manually retested |
+| Band MCP tools | Conversational agent access | Implemented and verified locally | Eleven tools on integration branch; nine existing plus two ephemeral scan tools | Historical actual Band chat checked two tools; new tools not manually invoked in Band |
+| Quick SEO scan and Fix Pack | Read-only homepage checks and downloadable HTML proposal | Implemented on integration branch | Protected static crawl, eleven-rule score, offline ZIP | Static HTML only; local score simulation, no website changes |
 | Frontend and responsiveness | Usable dashboard | Implemented and verified locally | Joulo-inspired bento UI, charts, dialogs, motion | Latest DOM and build checked; complete visual/mobile acceptance unverified |
 | Separate Member 2 service | External website producer | Failed or discontinued | Initial contract client replaced by own crawler | Endpoint unavailable; deeper delivery failure cause unknown |
 | Deployment | Hosted web/API/database | Implemented and verified in production | Vercel, Render, Supabase, Hindsight | Exact Render revision confirmed, Vercel commit not independently established |
@@ -186,7 +188,7 @@ Independent search analytics, live modification connectors, scheduled experiment
 | [backend/state/](backend/state/) | Scoped persistence, authority, idempotency and outbox |
 | [backend/memory/](backend/memory/) | Hindsight SDK wrapper and provenance |
 | [backend/llm/](backend/llm/) | Provider configuration and schema checks |
-| [backend/band_mcp.py](backend/band_mcp.py) | Nine tools |
+| [backend/band_mcp.py](backend/band_mcp.py) | Eleven tools (integration branch) |
 | [backend/migrations/](backend/migrations/) | Database and RLS history |
 
 ## Technology stack
@@ -305,7 +307,7 @@ Historical [Phase 4B verification](docs/phase-4b-implementation-report.md) used 
 
 ## Band AI Desktop and MCP
 
-Band offers conversational access to existing API routes via the [local MCP adapter](backend/band_mcp.py). The nine tools use scoped requests, returning `{ok, status, data}` or sanitized `{ok, status, error}` envelopes. IDs are UUIDs discovered from permitted responses.
+Band offers conversational access to existing API routes via the [local MCP adapter](backend/band_mcp.py). The eleven tools on the integration branch use authenticated requests, returning `{ok, status, data}` or sanitized `{ok, status, error}` envelopes. Workspace and site IDs are UUIDs discovered from permitted responses.
 
 | Tool | Inputs | Output / behavior |
 | --- | --- | --- |
@@ -318,12 +320,22 @@ Band offers conversational access to existing API routes via the [local MCP adap
 | `generate_recommendations` | workspace_id, website_id, audit_id, history, optional model | Validated preview, supported history depends on mode |
 | `compare_memory` | workspace_id, website_id, audit_id, optional model | Three scoped memory arms with model specified; legacy fixture comparison otherwise |
 | `compare_models` | workspace_id, website_id, audit_id, history (default hindsight) | Three model arms on same history |
+| `quick_scan` | url | Ephemeral eleven-rule public HTTPS homepage scan |
+| `generate_fix_pack` | url | Offline HTML simulation summary; download the ZIP from the dashboard |
 
 Band uses the Supabase user token, verified against JWKS. Windows Credential Manager entries are scoped to the API and Supabase project origins. Token renewal requires another private interactive login, and credentials never enter tool arguments or results. Backend role/site checks remain authoritative. Band exposes no approval or execution tool.
 
 Example prompt: “List my workspaces, ask which to use, list websites, retrieve my chosen site's latest audit and recall related outcomes. Ask before running an inference comparison.”
 
-Phase 11 discovery and `list_audits` succeeded using a separate stdio client against deployed HTTPS. Phase 12 verified actual Band chat invocations of `recall_memory` (two facts for one synthetic experiment) and `generate_recommendations` (five Groq actions). Automated current tests exercise all nine tool registrations, routing, discovery, invalid responses and tenant denial. Manual chat invocation of every current tool remains unverified. Follow [Band setup](#band-mcp-setup) below.
+Phase 11 discovery and `list_audits` succeeded using a separate stdio client against deployed HTTPS. Phase 12 verified actual Band chat invocations of `recall_memory` (two facts for one synthetic experiment) and `generate_recommendations` (five Groq actions). Automated current tests exercise eleven tool registrations, routing, discovery, invalid responses and tenant denial. Manual chat invocation of the two new tools remains unverified. Follow [Band setup](#band-mcp-setup) below.
+
+## Quick SEO scan and Fix Packs
+
+Open **Quick scan** in the existing dashboard, enter a public HTTPS homepage and run the scan. A real protected analyzer is required. The eleven weighted checks cover metadata, headings, image alt attributes, parsed JSON-LD, sitemap, social metadata, canonical, viewport, language and robots. Their score is distinct from the multi-page audit score. Unknown sitemap availability is shown explicitly.
+
+Generate a Fix Pack to download a fresh, inert HTML snapshot, its local proposed edits, a changes document and a reparse report. The ZIP contains `index.before.html`, `index.patched.html`, `CHANGES.md` and `rescan-report.json`. Browser scripts, active resources and forms are removed; retain the original site as the reference for any manual editing. Local before/after scores are heuristic measurements only. No site changes, SEO uplift, memory retention or persisted audit are implied. Continue in Overview for the authorized workspace audit and intelligence workflow.
+
+See the [integration review](docs/friend-integration-report.md) for source comparison, local verification and limitations. The integration branch is pending review and has not been deployed.
 
 ## Development journey
 
@@ -497,7 +509,7 @@ Enter a fresh user token in the hidden prompt. Configure Band Agent Options → 
 }
 ```
 
-Restart the agent and confirm nine tools. See [original Band setup](docs/phase-8-implementation-report.md), [HTTPS configuration](docs/phase-11-deployment.md) and [current tool arguments](docs/intelligence-workflow.md). Keep the token out of the configuration.
+Restart the agent and confirm eleven tools on the integration branch (nine on the previous deployed version). See [original Band setup](docs/phase-8-implementation-report.md), [HTTPS configuration](docs/phase-11-deployment.md) and [current tool arguments](docs/intelligence-workflow.md). Keep the token out of the configuration.
 
 ## Deployment
 
@@ -517,7 +529,7 @@ Historical [Phase 11 verification](docs/phase-11-verification.md) includes HTTPS
 
 ## Testing and verification
 
-Latest local verification on 18 December 2026, application commit `06b2978`.
+Historical local verification on 18 December 2026, application commit `06b2978`. See [integration verification](docs/friend-integration-report.md) for newer branch results.
 
 | Check | Actual result |
 | --- | --- |
@@ -567,6 +579,8 @@ Use the explicit external checks in [Phase 4B](docs/phase-4b-implementation-repo
 ## Contributors and acknowledgments
 
 Git history records contributor handle `tej2509`. The original handoff documents Member 1 (agent/backend) and Member 2 (website intelligence); further contributor names are unverified in the repository.
+
+Thanks to [Maniteja8883](https://github.com/Maniteja8883/RankMemory) for proposing the quick audit, Fix Pack and conversational workflow improvements adapted on the integration branch.
 
 RankMemory was created for Hack with Hyderabad 4.0 and the AI Agents That Learn Using Hindsight theme. Thanks to [Vectorize Hindsight](https://github.com/vectorize-io/hindsight), Band AI Desktop, Code.in, and the open-source libraries and hosting services used by the project. No organizer awards or acceptance claims are made.
 

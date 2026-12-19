@@ -156,6 +156,19 @@ def server(adapter):
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
     write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 
+    @app.tool(annotations=read)
+    async def quick_scan(url: str) -> dict:
+        """Run an ephemeral public HTTPS homepage scan with eleven deterministic rules. No persistence or memory writes."""
+        return await adapter._request('POST', '/api/v1/quick/scan', dict(url=url))
+
+    @app.tool(annotations=read)
+    async def generate_fix_pack(url: str) -> dict:
+        """Generate a local HTML simulation and report its checks. Download the archive from the dashboard. No website changes."""
+        result = await adapter._request('POST', '/api/v1/quick/fix-pack', dict(url=url))
+        if result['ok'] and isinstance(result.get('data'), dict):
+            result['data'].pop('zip_base64', None)
+        return result
+
     @app.tool(annotations=write)
     async def create_audit(workspace_id: UUID, website_id: UUID, max_pages: int = 3,
                            include_citations: bool = False, include_performance: bool = False) -> dict:

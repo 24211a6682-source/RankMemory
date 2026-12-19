@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.intelligence import Failure, Options, Producer, configured
-from services import execution_routes, grounded, preview
+from services import execution_routes, grounded, preview, quick_routes
 from services.dashboard import router
 from state.auth import demo_sessions
 from state.database import setting
@@ -61,6 +61,7 @@ app = FastAPI(openapi_url=None if os.getenv("RM_ENV") == "production" else "/ope
 configure_cors(app)
 app.include_router(router)
 app.include_router(execution_routes.router)
+app.include_router(quick_routes.router)
 ROOT = "/api/v1/workspaces/{workspace_id}/websites/{website_id}/audits"
 
 

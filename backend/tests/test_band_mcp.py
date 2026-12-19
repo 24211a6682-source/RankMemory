@@ -22,6 +22,19 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.session.token.return_value = 'synthetic-test-token'
         self.w, self.s, self.a = uuid4(), uuid4(), uuid4()
 
+    async def test_quick_tools_use_authenticated_api_and_hide_archive(self):
+        def respond(request):
+            self.assertEqual(request.headers['Authorization'], 'Bearer synthetic-test-token')
+            self.assertEqual(json.loads(request.content), {'url': 'https://example.com'})
+            self.assertIn(request.url.path, ('/api/v1/quick/scan', '/api/v1/quick/fix-pack'))
+            return httpx.Response(200, json={'score': 75, 'zip_base64': 'archive-payload'})
+        app = server(Adapter(self.session, httpx.MockTransport(respond)))
+        result = await app.call_tool('generate_fix_pack', {'url': 'https://example.com'})
+        self.assertIn('75', str(result))
+        self.assertNotIn('archive-payload', str(result))
+        result = await app.call_tool('quick_scan', {'url': 'https://example.com'})
+        self.assertIn('75', str(result))
+
     async def test_routes_and_provenance(self):
         requests = []
         payload = {'environment': 'test', 'sources': [{'origin': 'synthetic'}]}
@@ -31,9 +44,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json=payload)
         app = server(Adapter(self.session, httpx.MockTransport(respond)))
         tools = await app.list_tools()
-        self.assertEqual(len(tools), 9)
+        self.assertEqual(len(tools), 11)
         for tool in tools:
-            if tool.name in ('list_workspaces', 'list_websites', 'compare_models'):
+            if tool.name in ('list_workspaces', 'list_websites', 'compare_models', 'quick_scan', 'generate_fix_pack'):
                 self.assertTrue(tool.annotations.readOnlyHint)
                 continue
             args = dict(workspace_id=str(self.w), website_id=str(self.s))
@@ -148,7 +161,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 initialized = await client.initialize()
                 self.assertEqual(initialized.serverInfo.name, 'RankMemory')
                 listing = await client.list_tools()
-                self.assertEqual(len(listing.tools), 9)
+                self.assertEqual(len(listing.tools), 11)
                 result = await client.call_tool('list_audits', dict(workspace_id=str(self.w),website_id=str(self.s)))
                 self.assertEqual(json.loads(result.content[0].text)['status'],401)
 
